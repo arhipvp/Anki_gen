@@ -12,6 +12,7 @@ build/
 # VSCode/IDE
 .vscode/
 .idea/
+.venv/
 
 # Byte-compiled / optimized / DLL files
 *.so

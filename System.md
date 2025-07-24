@@ -1,0 +1,58 @@
+Проект представляет собой Telegram-бота, который по одному слову (на русском или немецком языке) генерирует карточку ANKI с помощью LLM через OpenRouter.ai и автоматически добавляет её в локальную колоду пользователя через AnkiConnect.
+
+---
+
+## ⚙️ Общая архитектура
+
+```text
+[Пользователь (Telegram)]
+    ↓ слово
+[Telegram Bot (bot.py)]
+    ↓
+[Card Generator (generator.py)]
+    ↓
+[OpenRouter API (LLM)]
+    ↓ JSON
+[Telegram Bot]
+    ↓
+[Форматированный текст карточки + отправка пользователю]
+    ↓
+[AnkiSync Agent (anki_client.py)]
+    ↓
+[AnkiConnect API (локально)]
+    ↓
+[Добавление карточки в ANKI колоду]
+📌 Основные этапы работы:
+Пользователь отправляет слово боту
+
+Бот определяет язык и передаёт слово генератору
+
+Генератор формирует prompt и получает JSON от OpenRouter
+
+Бот:
+
+Форматирует результат для пользователя (без JSON)
+
+Передаёт данные карточки в локальный клиент (anki_client.py)
+
+Локальный клиент через AnkiConnect добавляет карточку в указанную колоду ANKI
+
+🧪 Используемые технологии
+Python 3.10+
+
+python-telegram-bot
+
+openai SDK (настройка через openrouter.ai)
+
+requests для общения с AnkiConnect
+
+.env файл для хранения токенов и настроек
+
+🔐 Переменные окружения (.env)
+env
+Копировать
+Редактировать
+TELEGRAM_BOT_TOKEN=your_telegram_token
+OPENROUTER_API_KEY=your_openrouter_api_key
+ANKI_CONNECT_URL=http://localhost:8765
+ANKI_DECK_NAME=MyAnkiDeck
