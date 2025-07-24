@@ -15,7 +15,7 @@ from telegram.ext import (
 
 from generator import generate_card, generate_image_prompt, RateLimitException
 import anki_client
-from anki_client import add_note_to_anki, check_anki_connect
+from anki_client import add_note_to_anki, check_anki_connect, refresh_model_fields, store_media_file
 from image_generator import generate_image
 
 load_dotenv()
@@ -58,12 +58,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if anki_client.check_anki_connect():
+        global MODEL_FIELDS
+        MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
         await update.message.reply_text("\u2705 Anki подключен")
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)
 
 
-async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMarkup) -> None:
+async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMarkup, image_path: str | None = None) -> None:
     """Send the generated card to the user with an optional image."""
     img_field = next(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
@@ -72,8 +74,13 @@ async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMark
     lines = [card.get(f, "") for f in MODEL_FIELDS if f != img_field]
     message = "\n".join(lines)
 
+    img_path = None
     if img_field and card.get(img_field):
         img_path = card[img_field]
+    elif image_path:
+        img_path = image_path
+
+    if img_path:
         try:
             if os.path.isfile(img_path):
                 with open(img_path, "rb") as photo:
@@ -128,6 +135,15 @@ async def process_word(
             logger.info("Added user image to card field '%s'", img_field)
         else:
             logger.warning("No image field found in model to store user photo")
+            if os.path.isfile(image_path):
+                store_media_file(image_path)
+                img_tag = f"<img src=\"{os.path.basename(image_path)}\" />"
+            else:
+                img_tag = f"<img src=\"{image_path}\" />"
+            back_field = (
+                next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+            )
+            card[back_field] = card.get(back_field, "") + "\n" + img_tag
         # Skip AI image generation if user already provided a picture
         logger.info("User image supplied. Skipping AI image generation")
     elif ENABLE_IMAGES and card:
@@ -143,6 +159,15 @@ async def process_word(
                 logger.info("Image added to card field '%s'", img_field)
             else:
                 logger.warning("No image field found in model")
+                if os.path.isfile(img_path):
+                    store_media_file(img_path)
+                    img_tag = f"<img src=\"{os.path.basename(img_path)}\" />"
+                else:
+                    img_tag = f"<img src=\"{img_path}\" />"
+                back_field = (
+                    next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+                )
+                card[back_field] = card.get(back_field, "") + "\n" + img_tag
         else:
             logger.warning("Image generation failed, proceeding without it")
 
@@ -177,7 +202,7 @@ async def process_word(
         ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-    await send_card_message(update.message, card, reply_markup)
+    await send_card_message(update.message, card, reply_markup, context.user_data.get("image_path"))
 
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -283,7 +308,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await send_card_message(query.message, new_card, reply_markup)
+        await send_card_message(query.message, new_card, reply_markup, context.user_data.get("image_path"))
         await query.delete_message()
 
     else:
@@ -296,6 +321,8 @@ def main() -> None:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
     check_anki_connect()
+    global MODEL_FIELDS
+    MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
