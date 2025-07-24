@@ -44,12 +44,10 @@ LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
 
 def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
     """Return mapping from LLM fields to Anki model fields."""
-
     mapping: Dict[str, str] = {}
     if not model_fields:
         return mapping
 
-    # Front and Back are mapped by order
     mapping["FrontText"] = model_fields[0]
     if len(model_fields) > 1:
         mapping["BackText"] = model_fields[1]
@@ -82,26 +80,22 @@ IMAGE_PROMPT_TEMPLATE = os.getenv(
     "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
 )
 
-# Helper to access prompts from the loaded JSON
 def _get_prompt(lang: str, key: str) -> Optional[str]:
     value = PROMPTS.get(lang, {}).get(key)
     if value and "{fields}" in value:
         value = value.format(fields=LLM_FIELDS_CSV)
     return value
 
-# Global counter of OpenAI requests for debugging
 REQUEST_COUNT = 0
 
 
 def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
-    """Generate a card using OpenRouter and return it as a dict."""
-
     global REQUEST_COUNT, MODEL_FIELDS, FIELD_MAPPING
-    # Refresh model fields in case Anki became available after startup
     fresh_fields = refresh_model_fields()
     if fresh_fields:
         MODEL_FIELDS = fresh_fields
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
+
     prompt_template = _get_prompt(lang, "prompt_template")
     system_prompt = _get_prompt(lang, "system_prompt")
 
@@ -117,37 +111,20 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     logger.info("System prompt: %s", system_prompt)
     logger.info("Final prompt: %s", user_prompt)
 
-    logger.debug(
-        "Using API key ...%s, model=%s, base_url=%s",
-        (openai.api_key or "")[-4:],
-        MODEL_NAME,
-        openai.api_base,
-    )
-
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
+
     try:
         REQUEST_COUNT += 1
-        headers = openai.util.api_key_to_header(openai, openai.api_key or "")
-        logger.debug(
-            "Request #%s to OpenAI: model=%s, base_url=%s, headers=%s, payload=%s",
-            REQUEST_COUNT,
-            MODEL_NAME,
-            openai.api_base,
-            headers,
-            messages,
-        )
         response = openai.ChatCompletion.create(
             model=MODEL_NAME,
             messages=messages,
         )
-        logger.debug("OpenAI raw response: %s", response)
         content = response.choices[0].message.content.strip()
         logger.info("Raw LLM response: %s", content)
 
-        # Remove surrounding code fences if present
         if content.startswith("```"):
             content = content[3:]
             if content.lstrip().startswith("json"):
@@ -196,9 +173,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
                         "Extracted '%s' from nested dict for field '%s'", extracted, llm_key
                     )
                 else:
-                    logger.warning(
-                        "\u274C Формат ответа от ИИ некорректен. Проверь промт или шаблон."
-                    )
+                    logger.warning("❌ Формат ответа от ИИ некорректен. Проверь промт или шаблон.")
                     return None
             if not isinstance(value, str):
                 try:
@@ -231,8 +206,6 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
-    """Translate ``text`` from ``source_lang`` to ``target_lang`` using the LLM."""
-
     messages = [
         {
             "role": "system",
@@ -271,8 +244,6 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
 def generate_translation_card(
     text: str, source_lang: str, target_lang: str
 ) -> Optional[Dict[str, str]]:
-    """Create a card with ``text`` translated from ``source_lang`` to ``target_lang``."""
-
     global MODEL_FIELDS, FIELD_MAPPING
     fresh_fields = refresh_model_fields()
     if fresh_fields:
@@ -296,11 +267,6 @@ def generate_translation_card(
 
 
 def generate_image_prompt(word: str, lang: str) -> str:
-    """Generate an English prompt for image creation.
-
-    If the LLM fails to return a prompt, the original ``word`` is returned.
-    """
-
     if not word:
         return word
 
@@ -323,4 +289,3 @@ def generate_image_prompt(word: str, lang: str) -> str:
     except Exception as exc:
         logger.error("Failed to generate image prompt: %s", exc)
         return word
-
