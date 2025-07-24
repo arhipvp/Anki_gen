@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 from typing import Optional
+from dataclasses import dataclass
 
 import requests
 import openai
@@ -67,19 +68,27 @@ def generate_image_prompt(word: str) -> Optional[str]:
         logger.error("Failed to create image prompt: %s", exc)
         return None
 
-def generate_image(prompt: str) -> Optional[str]:
+@dataclass
+class ImageResult:
+    """Result of an image generation request."""
+
+    path: Optional[str]
+    error: Optional[str] = None
+
+
+def generate_image(prompt: str) -> ImageResult:
     """Generate an image using the Pollinations API.
 
-    Returns local file path to the saved image or ``None`` on failure.
+    Returns ``ImageResult`` with the local file path or an error message.
     """
 
     if not ENABLE:
         logger.info("Image generation disabled")
-        return None
+        return ImageResult(None, "Генерация изображений отключена")
 
     if not prompt:
         logger.error("Empty prompt for image generation")
-        return None
+        return ImageResult(None, "Пустой промт для генерации изображения")
 
     IMAGES_DIR.mkdir(exist_ok=True)
     url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
@@ -88,26 +97,28 @@ def generate_image(prompt: str) -> Optional[str]:
     logger.info("Requesting image: %s -> %s", url, filename)
     try:
         resp = requests.get(url, timeout=60)
+        error = None
         if resp.status_code >= 400:
             logger.error("Image API error %s: %s", resp.status_code, resp.text)
+            error = f"HTTP {resp.status_code}"
         resp.raise_for_status()
         path = IMAGES_DIR / filename
         with open(path, "wb") as f:
             f.write(resp.content)
         logger.info("Image saved to %s", path)
-        return str(path)
+        return ImageResult(str(path))
     except requests.RequestException as exc:
         logger.error("Image download failed: %s", exc)
-        return None
+        return ImageResult(None, str(exc))
     except Exception as exc:
         logger.error("Image generation failed: %s", exc)
-        return None
+        return ImageResult(None, str(exc))
 
 
-def generate_image_for_word(word: str) -> Optional[str]:
+def generate_image_for_word(word: str) -> ImageResult:
     """Generate an image for ``word`` using an LLM-created prompt."""
     prompt = generate_image_prompt(word)
     if not prompt:
         logger.error("Unable to generate prompt for word '%s'", word)
-        return None
+        return ImageResult(None, f"Не удалось создать промт для '{word}'")
     return generate_image(prompt)

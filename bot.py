@@ -75,7 +75,13 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(ANKI_INSTRUCTION)
 
 
-async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMarkup, image_path: str | None = None) -> None:
+async def send_card_message(
+    target,
+    card: dict,
+    reply_markup: InlineKeyboardMarkup,
+    image_path: str | None = None,
+    error: str | None = None,
+) -> None:
     """Send the generated card to the user with an optional image."""
     img_field = next(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
@@ -83,6 +89,8 @@ async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMark
     )
     lines = [card.get(f, "") for f in MODEL_FIELDS if f != img_field]
     message = "\n".join(lines)
+    if error:
+        message = f"\u26A0\uFE0F {error}\n\n" + message
 
     img_path = None
     if img_field and card.get(img_field):
@@ -155,6 +163,7 @@ async def process_word(
         if img_field:
             card[img_field] = image_path
             logger.info("Added user image to card field '%s'", img_field)
+            context.user_data.pop("img_error", None)
         else:
             logger.warning("No image field found in model to store user photo")
             if os.path.isfile(image_path):
@@ -168,9 +177,11 @@ async def process_word(
             card[back_field] = card.get(back_field, "") + "\n" + img_tag
         # Skip AI image generation if user already provided a picture
         logger.info("User image supplied. Skipping AI image generation")
+        context.user_data.pop("img_error", None)
     elif ENABLE_IMAGES and card:
         img_prompt = generate_image_prompt(word, lang)
-        img_path = generate_image(img_prompt)
+        img_result = generate_image(img_prompt)
+        img_path = img_result.path
         if img_path:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
@@ -179,6 +190,7 @@ async def process_word(
             if img_field:
                 card[img_field] = img_path
                 logger.info("Image added to card field '%s'", img_field)
+                context.user_data.pop("img_error", None)
             else:
                 logger.warning("No image field found in model")
                 if os.path.isfile(img_path):
@@ -192,6 +204,7 @@ async def process_word(
                 card[back_field] = card.get(back_field, "") + "\n" + img_tag
         else:
             logger.warning("Image generation failed, proceeding without it")
+            context.user_data["img_error"] = img_result.error
 
     if not card:
         logger.warning("Invalid card structure: %s", card)
@@ -227,7 +240,13 @@ async def process_word(
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-    await send_card_message(update.message, card, reply_markup, context.user_data.get("image_path"))
+    await send_card_message(
+        update.message,
+        card,
+        reply_markup,
+        context.user_data.get("image_path"),
+        context.user_data.get("img_error"),
+    )
 
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -241,9 +260,12 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not prompt:
             await update.message.reply_text("Опиши картинку текстом")
             return
-        img_path = generate_image(prompt)
+        img_result = generate_image(prompt)
+        img_path = img_result.path
         if not img_path:
-            await update.message.reply_text("\u26A0\uFE0F Не удалось создать изображение")
+            await update.message.reply_text(
+                f"\u26A0\uFE0F Не удалось создать изображение: {img_result.error}"
+            )
             return
         card = context.user_data.get("generated_card")
         if not card:
@@ -262,6 +284,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             card[back_field] = card.get(back_field, "") + "\n" + img_tag
         context.user_data["generated_card"] = card
         context.user_data["image_path"] = img_path
+        context.user_data.pop("img_error", None)
         keyboard = [
             [
                 InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
@@ -273,7 +296,13 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await send_card_message(update.message, card, reply_markup, img_path)
+        await send_card_message(
+            update.message,
+            card,
+            reply_markup,
+            img_path,
+            context.user_data.get("img_error"),
+        )
         return
 
     word = text
@@ -356,9 +385,11 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             else:
                 logger.warning("No image field found in model to store user photo")
             logger.info("User image supplied. Skipping AI image generation")
+            context.user_data.pop("img_error", None)
         elif ENABLE_IMAGES and new_card:
             img_prompt = generate_image_prompt(word, lang)
-            img_path = generate_image(img_prompt)
+            img_result = generate_image(img_prompt)
+            img_path = img_result.path
             if img_path:
                 img_field = next(
                     (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
@@ -372,6 +403,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
                     logger.warning("No image field found in model")
             else:
                 logger.warning("Image generation failed, proceeding without it")
+                context.user_data["img_error"] = img_result.error
         context.user_data["generated_card"] = new_card
         if img_path_saved:
             context.user_data["image_path"] = img_path_saved
@@ -386,7 +418,13 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await send_card_message(query.message, new_card, reply_markup, context.user_data.get("image_path"))
+        await send_card_message(
+            query.message,
+            new_card,
+            reply_markup,
+            context.user_data.get("image_path"),
+            context.user_data.get("img_error"),
+        )
         await query.delete_message()
 
     elif action == "prompt":
