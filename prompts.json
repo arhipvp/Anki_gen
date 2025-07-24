@@ -6,5 +6,12 @@
   "ru": {
     "prompt_template": "Сгенерируй русское предложение со словом \"{word}\", выделив его **жирным**. Затем сделай точный перевод предложения на немецкий, сохранив выделение. Определи часть речи слова. Если это существительное, верни HTML-таблицу с артиклями (определённый и неопределённый) в падежах Nominativ, Akkusativ, Dativ. Если это глагол, верни HTML-таблицу с формами: Infinitiv, Präteritum, Partizip II. Используй ключ GrammarTable для таблицы.",
     "system_prompt": "Ты помогаешь создавать простые карточки ANKI. Отвечай строго в JSON со следующими ключами: {fields}."
+  },
+  "image": {
+    "prompt_template": "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
+    "system_prompt": "You generate short English prompts for AI image generation."
+  },
+  "translation": {
+    "system_prompt": "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
   }
 }

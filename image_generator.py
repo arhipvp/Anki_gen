@@ -13,12 +13,15 @@ import requests
 import openai
 from openai.error import OpenAIError
 from dotenv import load_dotenv
+from generator import _get_prompt
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 IMAGE_API_URL = os.getenv("IMAGE_API_URL", "https://image.pollinations.ai/prompt/").rstrip("/") + "/"
+LEXICA_SEARCH_URL = os.getenv("LEXICA_SEARCH_URL", "https://lexica.art/api/v1/search?q=")
+GENAPI_URL = os.getenv("GENAPI_URL", "https://api.gen-api.ru/img2img/text2img")
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
 GENAPI_TOKEN = os.getenv("GENAPI_TOKEN")
@@ -27,14 +30,10 @@ openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 
-IMAGE_PROMPT_SYSTEM = os.getenv(
-    "IMAGE_PROMPT_SYSTEM",
-    "You generate short English prompts for AI image generation."
-)
-IMAGE_PROMPT_TEMPLATE = os.getenv(
-    "IMAGE_PROMPT_TEMPLATE",
-    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
-)
+DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
+DEFAULT_IMAGE_TEMPLATE = "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
+IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
+IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
 
 @dataclass
 class ImageResult:
@@ -99,7 +98,7 @@ def generate_with_pollinations(prompt: str) -> ImageResult:
 def search_lexica_image(prompt: str) -> Optional[str]:
     """Return image URL from Lexica search."""
     logger.debug("Trying Lexica search with prompt: %s", prompt)
-    url = f"https://lexica.art/api/v1/search?q={quote_plus(prompt)}"
+    url = f"{LEXICA_SEARCH_URL}{quote_plus(prompt)}"
     try:
         resp = requests.get(url, timeout=10)
         resp.raise_for_status()
@@ -122,7 +121,7 @@ def generate_with_genapi(prompt: str) -> ImageResult:
         logger.error("GENAPI token not configured")
         return ImageResult(None, "GENAPI token missing")
 
-    url = "https://api.gen-api.ru/img2img/text2img"
+    url = GENAPI_URL
     headers = {"Authorization": f"Bearer {GENAPI_TOKEN}"}
     payload = {
         "model": "sdxl-lightning",
