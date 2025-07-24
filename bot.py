@@ -39,13 +39,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         lang = "de"
 
     card = generate_card(word, lang)
-    message = (
-        f"\U0001F4D8 Слово: {card.get('word', word)}\n"
-        f"\U0001F3F7️ Перевод: {card.get('translation', '')}\n"
-        f"\U0001F4D6 Определение: {card.get('definition', '')}\n"
-        f"\u270D\uFE0F Пример: {card.get('example', '')}\n"
-        f"\U0001F5E3️ Язык: {card.get('lang', '')}"
-    )
+    message = f"{card.get('front', '')}\n{card.get('back', '')}"
     await update.message.reply_text(message)
     if add_note_to_anki(card):
         await update.message.reply_text("\u2705 Карточка добавлена в Anki")
