@@ -40,6 +40,7 @@ env
 TELEGRAM_BOT_TOKEN=твой_токен
 OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=gpt-3.5-turbo
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
