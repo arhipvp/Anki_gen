@@ -13,7 +13,12 @@ from telegram.ext import (
     filters,
 )
 
-from generator import generate_card, generate_image_prompt, RateLimitException
+from generator import (
+    generate_card,
+    generate_image_prompt,
+    generate_translation_card,
+    RateLimitException,
+)
 import anki_client
 from anki_client import (
     add_note_to_anki,
@@ -115,12 +120,24 @@ async def process_word(
     elif re.search(r"[a-zA-Z]", word) and "de" in LANGS:
         lang = "de"
 
-    try:
-        card = generate_card(word, lang)
-    except RateLimitException as exc:
-        logger.error("Rate limit hit: %s", exc)
-        await update.message.reply_text(RATE_LIMIT_MESSAGE)
-        return
+    is_phrase = len(re.findall(r"\b\w+\b", word)) > 2
+
+    if is_phrase:
+        target_lang = "de" if lang == "ru" else "ru"
+        try:
+            card = generate_translation_card(word, lang, target_lang)
+        except RateLimitException as exc:
+            logger.error("Rate limit hit: %s", exc)
+            await update.message.reply_text(RATE_LIMIT_MESSAGE)
+            return
+    else:
+        try:
+            card = generate_card(word, lang)
+        except RateLimitException as exc:
+            logger.error("Rate limit hit: %s", exc)
+            await update.message.reply_text(RATE_LIMIT_MESSAGE)
+            return
+
     logger.info("Generated card: %s", card)
 
     if not card:
@@ -309,8 +326,13 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if not word:
             await _edit_message(query, "\u26A0\uFE0F Предыдущее слово не найдено")
             return
+        is_phrase = len(re.findall(r"\b\w+\b", word)) > 2
         try:
-            new_card = generate_card(word, lang)
+            if is_phrase:
+                target_lang = "de" if lang == "ru" else "ru"
+                new_card = generate_translation_card(word, lang, target_lang)
+            else:
+                new_card = generate_card(word, lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit on regen: %s", exc)
             await _edit_message(query, RATE_LIMIT_MESSAGE)
