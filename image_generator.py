@@ -1,9 +1,12 @@
+"""Image generation helpers with multiple fallbacks (Pollinations, Lexica, GenAPI)."""
+
 import logging
 import os
 import re
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+import base64
 from urllib.parse import quote_plus
 
 import requests
@@ -18,6 +21,7 @@ logger = logging.getLogger(__name__)
 IMAGE_API_URL = os.getenv("IMAGE_API_URL", "https://image.pollinations.ai/prompt/").rstrip("/") + "/"
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
+GENAPI_TOKEN = os.getenv("GENAPI_TOKEN")
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -112,6 +116,46 @@ def search_lexica_image(prompt: str) -> Optional[str]:
         logger.error("Lexica search failed: %s", exc)
         return None
 
+def generate_with_genapi(prompt: str) -> ImageResult:
+    """Generate an image using the GenAPI service."""
+    if not GENAPI_TOKEN:
+        logger.error("GENAPI token not configured")
+        return ImageResult(None, "GENAPI token missing")
+
+    url = "https://api.gen-api.ru/img2img/text2img"
+    headers = {"Authorization": f"Bearer {GENAPI_TOKEN}"}
+    payload = {
+        "model": "sdxl-lightning",
+        "prompt": prompt,
+        "params": {"width": 1024, "height": 1024},
+    }
+    filename = _sanitize(prompt) + "_genapi.jpg"
+    logger.info("Requesting GenAPI image: %s", filename)
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=60)
+        if resp.status_code >= 400:
+            logger.error(
+                "GenAPI response status: %s - %s", resp.status_code, resp.text
+            )
+            return ImageResult(None, f"HTTP {resp.status_code}")
+        data = resp.json()
+        image_data = data.get("image")
+        if not image_data:
+            logger.error("GenAPI returned no image")
+            return ImageResult(None, "No image")
+        if "base64," in image_data:
+            image_data = image_data.split("base64,", 1)[1]
+        img_bytes = base64.b64decode(image_data)
+        IMAGES_DIR.mkdir(exist_ok=True)
+        path = IMAGES_DIR / filename
+        with open(path, "wb") as f:
+            f.write(img_bytes)
+        logger.info("GenAPI image saved to %s", path)
+        return ImageResult(str(path))
+    except Exception as exc:
+        logger.error("GenAPI image generation failed: %s", exc)
+        return ImageResult(None, str(exc))
+
 def generate_image(prompt: str) -> ImageResult:
     """Generate an image using Pollinations with Lexica fallback."""
     logger.debug("Starting image generation for prompt: %s", prompt)
@@ -129,22 +173,28 @@ def generate_image(prompt: str) -> ImageResult:
 
     logger.warning("Pollinations failed, trying Lexica fallback")
     url = search_lexica_image(prompt)
-    if not url:
-        logger.error("All image sources failed for prompt: %s", prompt)
-        return pollinations
+    if url:
+        filename = _sanitize(prompt) + "_lexica.jpg"
+        try:
+            resp = requests.get(url, timeout=60)
+            resp.raise_for_status()
+            path = IMAGES_DIR / filename
+            with open(path, "wb") as f:
+                f.write(resp.content)
+            logger.info("Lexica image saved to %s", path)
+            return ImageResult(str(path))
+        except Exception as exc:
+            logger.error("Lexica image download failed: %s", exc)
+    else:
+        logger.warning("Lexica search returned no results")
 
-    filename = _sanitize(prompt) + "_lexica.jpg"
-    try:
-        resp = requests.get(url, timeout=60)
-        resp.raise_for_status()
-        path = IMAGES_DIR / filename
-        with open(path, "wb") as f:
-            f.write(resp.content)
-        logger.info("Lexica image saved to %s", path)
-        return ImageResult(str(path))
-    except Exception as exc:
-        logger.error("Lexica image download failed: %s", exc)
-        return ImageResult(None, str(exc))
+    logger.warning("Trying GenAPI fallback")
+    genapi = generate_with_genapi(prompt)
+    if genapi.path:
+        return genapi
+
+    logger.error("All image sources failed for prompt: %s", prompt)
+    return genapi
 
 def generate_image_for_word(word: str) -> ImageResult:
     """Generate an image for ``word`` using an LLM-created prompt."""
