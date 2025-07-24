@@ -39,6 +39,11 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         lang = "de"
 
     card = generate_card(word, lang)
+    logger.info("Generated card: %s", card)
+    if not card or not card.get("front") or not card.get("back"):
+        logger.warning("Card is missing 'front' or 'back'. Skipping Anki add.")
+        return
+
     message = f"{card.get('front', '')}\n{card.get('back', '')}"
     await update.message.reply_text(message)
     if add_note_to_anki(card):
