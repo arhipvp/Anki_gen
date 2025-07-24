@@ -4,6 +4,7 @@ import logging
 from typing import Dict, Optional, List
 
 import openai
+from openai.error import RateLimitError
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields
@@ -13,6 +14,11 @@ PROMPTS_FILE = os.getenv("PROMPTS_FILE", "prompts.json")
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+
+class RateLimitException(Exception):
+    """Raised when the LLM API rate limit is exceeded."""
+
 
 def _load_prompts() -> Dict[str, Dict[str, str]]:
     """Load prompt templates from ``PROMPTS_FILE``."""
@@ -170,6 +176,9 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             mapped[anki_key] = value
         logger.info("Mapped card JSON: %s", mapped)
         return mapped
+    except RateLimitError as rl_exc:
+        logger.error("OpenAI API rate limit exceeded: %s", rl_exc)
+        raise RateLimitException(str(rl_exc)) from rl_exc
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
         logger.error("OpenAI API error %s: %s", status, api_exc)
