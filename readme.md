@@ -46,10 +46,7 @@ ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
 ANKI_MODEL_NAME=Basic (and reversed card)-7c609
-PROMPT_TEMPLATE_DE=Сгенерируй немецкое предложение с использованием слова "{word}". Выдели это слово жирным. Затем сделай точный перевод предложения на русский. Верни JSON с полями: FrontText, BackText
-PROMPT_TEMPLATE_RU=Сгенерируй перевод, определение и пример использования слова "{word}". Верни JSON с ключами: word, translation, definition, example, language
-SYSTEM_PROMPT_DE=Ты помогаешь создавать простые карточки ANKI. Отвечай строго в JSON со следующими ключами: {fields}.
-SYSTEM_PROMPT_RU=Ты помогаешь изучать русские слова. Отвечай строго в JSON со следующими ключами: {fields}.
+PROMPTS_FILE=prompts.json
 SUPPORTED_LANGUAGES=ru,de
 ENABLE_IMAGE_GENERATION=true
 Запусти Telegram-бота:
