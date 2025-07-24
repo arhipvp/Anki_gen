@@ -22,8 +22,8 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         "deckName": deck_name,
         "modelName": ANKI_MODEL_NAME,
         "fields": {
-            "Front": f"{card.get('word', '')} — {card.get('translation', '')}",
-            "Back": f"{card.get('definition', '')}\n\n{card.get('example', '')}",
+            "Front": card.get("front", ""),
+            "Back": card.get("back", ""),
         },
     }
 

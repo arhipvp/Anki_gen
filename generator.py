@@ -14,22 +14,22 @@ openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 
 CARD_PROMPT_TEMPLATE = os.getenv(
-    "CARD_GENERATION_PROMPT",
-    'Создай ANKI-карточку для слова "{word}" на языке "{lang}". '
-    'Верни результат в формате JSON с полями: word, translation, definition, example, lang.'
+    "CARD_PROMPT_TEMPLATE",
+    'Сгенерируй немецкое предложение с использованием слова "{word}". '
+    'Выдели это слово жирным. Затем сделай точный перевод предложения на русский. '
+    'Верни JSON с полями: front, back'
 )
 
 SYSTEM_PROMPT = (
     "Ты помогаешь создавать простые карточки ANKI. "
-    "Отвечай строго в JSON со следующими ключами: "
-    "word, translation, definition, example, lang."
+    "Отвечай строго в JSON со следующими ключами: front, back."
 )
 
 
 def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     """Generate a card using OpenRouter and return it as a dict."""
 
-    user_prompt = CARD_PROMPT_TEMPLATE.format(word=word.strip(), lang=lang)
+    user_prompt = CARD_PROMPT_TEMPLATE.format(word=word.strip())
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
