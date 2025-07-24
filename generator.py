@@ -67,24 +67,23 @@ def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
 FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
-openai.api_key = os.getenv("OPENROUTER_API_KEY")
-openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
-
-IMAGE_PROMPT_SYSTEM = os.getenv(
-    "IMAGE_PROMPT_SYSTEM",
-    "You generate short English prompts for AI image generation.",
-)
-IMAGE_PROMPT_TEMPLATE = os.getenv(
-    "IMAGE_PROMPT_TEMPLATE",
-    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
-)
-
 def _get_prompt(lang: str, key: str) -> Optional[str]:
     value = PROMPTS.get(lang, {}).get(key)
     if value and "{fields}" in value:
         value = value.format(fields=LLM_FIELDS_CSV)
     return value
+
+openai.api_key = os.getenv("OPENROUTER_API_KEY")
+openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+
+DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
+DEFAULT_IMAGE_TEMPLATE = "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
+DEFAULT_TRANSLATION_SYSTEM = "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
+
+IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
+IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
+TRANSLATION_SYSTEM_PROMPT = _get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
 
 REQUEST_COUNT = 0
 
@@ -206,14 +205,11 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
+    system_prompt = TRANSLATION_SYSTEM_PROMPT.format(
+        source_lang=source_lang, target_lang=target_lang
+    )
     messages = [
-        {
-            "role": "system",
-            "content": (
-                f"You are a translator from {source_lang} to {target_lang}."
-                " Respond only with the translated text."
-            ),
-        },
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": text},
     ]
 

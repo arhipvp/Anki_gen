@@ -1,12 +1,18 @@
 import logging
+import os
 from typing import Optional
 from urllib.parse import quote_plus
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-LEXICA_SEARCH_URL = "https://lexica.art/api/v1/search?q="
+LEXICA_SEARCH_URL = os.getenv(
+    "LEXICA_SEARCH_URL", "https://lexica.art/api/v1/search?q="
+)
 
 
 def search_lexica_image(prompt: str) -> Optional[str]:

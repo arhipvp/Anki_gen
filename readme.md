@@ -47,6 +47,8 @@ OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=gpt-3.5-turbo
 IMAGE_API_URL=https://image.pollinations.ai/prompt/
 GENAPI_TOKEN=твой_genapi_token
+LEXICA_SEARCH_URL=https://lexica.art/api/v1/search?q=
+GENAPI_URL=https://api.gen-api.ru/img2img/text2img
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
