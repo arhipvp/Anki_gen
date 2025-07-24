@@ -182,6 +182,8 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
         logger.error("OpenAI API error %s: %s", status, api_exc)
+        if status == 429 or "rate limit" in str(api_exc).lower():
+            raise RateLimitException(str(api_exc)) from api_exc
         return None
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
