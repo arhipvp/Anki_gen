@@ -10,15 +10,16 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
-ANKI_DECK_NAME = os.getenv("ANKI_DECK_NAME", "Default")
 ANKI_MODEL_NAME = os.getenv("ANKI_MODEL_NAME", "Basic")
 
 
 def add_note_to_anki(card: Dict[str, str]) -> bool:
     """Add a new note to Anki via AnkiConnect."""
 
+    deck_name = os.getenv("ANKI_DECK_NAME", "MyAnkiDeck")
+
     note = {
-        "deckName": ANKI_DECK_NAME,
+        "deckName": deck_name,
         "modelName": ANKI_MODEL_NAME,
         "fields": {
             "Front": f"{card.get('word', '')} — {card.get('translation', '')}",
@@ -33,7 +34,11 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         response.raise_for_status()
         data = response.json()
         if data.get("error"):
-            logger.error("AnkiConnect returned error: %s", data.get("error"))
+            logger.error(
+                "AnkiConnect returned error for deck '%s': %s",
+                deck_name,
+                data.get("error"),
+            )
             return False
         return True
     except Exception as exc:
