@@ -29,22 +29,16 @@
   "definition": "Жидкость, которую дают коровы и пьют люди.",
   "example": "Ich trinke jeden Morgen Milch.",
   "lang": "de"
-}
-3. AnkiSync Agent
-Файл: anki_client.py
-Роль:
+  }
 
-Получает структуру карточки
+## 3. AnkiSync Agent
 
-Отправляет её в локальный Anki через HTTP-интерфейс AnkiConnect
+**Файл:** `anki_client.py`
+**Роль:**
+- Получает структуру карточки
+- Отправляет её в локальный Anki через HTTP-интерфейс AnkiConnect
+- Использует API метод `addNote`
 
-Использует API метод addNote
-
-📌 Поддержка
-Локальный Anki должен быть запущен
-
-AnkiConnect должен быть установлен как add-on
-
-yaml
-Копировать
-Редактировать
+📌 **Поддержка**
+- Локальный Anki должен быть запущен
+- AnkiConnect должен быть установлен как add-on

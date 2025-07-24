@@ -11,6 +11,7 @@ from telegram.ext import (
 )
 
 from generator import generate_card
+from anki_client import add_note
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -29,6 +30,10 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     word = update.message.text.strip()
     logger.info("Received word: %s", word)
     card = generate_card(word)
+    if add_note(card):
+        logger.info("Card added to Anki")
+    else:
+        logger.warning("Failed to add card to Anki")
     message = (
         f"\U0001F4D8 Слово: {card.get('word', word)}\n"
         f"\U0001F3F7️ Перевод: {card.get('translation', '')}\n"
