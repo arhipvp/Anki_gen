@@ -60,6 +60,11 @@ IMAGE_API_URL=https://image.pollinations.ai/prompt/
 LEXICA_SEARCH_URL=https://lexica.art/api/v1/search?q=
 GENAPI_URL=https://api.gen-api.ru/img2img/text2img
 GENAPI_TOKEN=your_genapi_token
+GENAPI_API_KEY=your_key_here
+GENAPI_IMAGE_WIDTH=512
+GENAPI_IMAGE_HEIGHT=512
+GENAPI_POLL_INTERVAL_SEC=2
+GENAPI_TIMEOUT_SEC=20
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=MyAnkiDeck
 ANKI_MODEL_NAME=Basic (and reversed card)-7c609
