@@ -33,3 +33,4 @@ build/
 # Pip
 pip-wheel-metadata/
 images/
+anki_media/
