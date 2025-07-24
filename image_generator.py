@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -34,7 +35,9 @@ IMAGE_PROMPT_TEMPLATE = os.getenv(
 
 
 def _sanitize(word: str) -> str:
-    return "_".join(word.split()).lower()
+    """Return a safe filename fragment derived from ``word``."""
+    sanitized = re.sub(r"[^\w\-]", "_", word.lower())
+    return sanitized[:100]
 
 
 def generate_image_prompt(word: str) -> Optional[str]:
@@ -77,13 +80,14 @@ def generate_image(prompt: str) -> Optional[str]:
 
     IMAGES_DIR.mkdir(exist_ok=True)
     url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
-    logger.info("Requesting image: %s", url)
+    filename = _sanitize(prompt) + ".jpg"
+    logger.info("Final image prompt: %s", prompt)
+    logger.info("Requesting image: %s -> %s", url, filename)
     try:
         resp = requests.get(url, timeout=60)
         if resp.status_code >= 400:
             logger.error("Image API error %s: %s", resp.status_code, resp.text)
         resp.raise_for_status()
-        filename = _sanitize(prompt)[:50] + ".jpg"
         path = IMAGES_DIR / filename
         with open(path, "wb") as f:
             f.write(resp.content)
