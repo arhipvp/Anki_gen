@@ -55,6 +55,30 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(ANKI_INSTRUCTION)
 
 
+async def send_card_message(target, card: dict, reply_markup: InlineKeyboardMarkup) -> None:
+    """Send the generated card to the user with an optional image."""
+    img_field = next(
+        (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+        None,
+    )
+    lines = [card.get(f, "") for f in MODEL_FIELDS if f != img_field]
+    message = "\n".join(lines)
+
+    if img_field and card.get(img_field):
+        img_path = card[img_field]
+        try:
+            if os.path.isfile(img_path):
+                with open(img_path, "rb") as photo:
+                    await target.reply_photo(photo=photo, caption=message, reply_markup=reply_markup)
+            else:
+                await target.reply_photo(photo=img_path, caption=message, reply_markup=reply_markup)
+        except Exception as exc:
+            logger.error("Failed to send image %s: %s", img_path, exc)
+            await target.reply_text(message, reply_markup=reply_markup)
+    else:
+        await target.reply_text(message, reply_markup=reply_markup)
+
+
 async def process_word(
     word: str,
     update: Update,
@@ -137,7 +161,6 @@ async def process_word(
     else:
         context.user_data.pop("image_path", None)
 
-    message = "\n".join(card.get(f, "") for f in MODEL_FIELDS)
     keyboard = [
         [
             InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
@@ -146,7 +169,7 @@ async def process_word(
         ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-    await update.message.reply_text(message, reply_markup=reply_markup)
+    await send_card_message(update.message, card, reply_markup)
 
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -242,7 +265,6 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         context.user_data["generated_card"] = new_card
         if img_path_saved:
             context.user_data["image_path"] = img_path_saved
-        message = "\n".join(new_card.get(f, "") for f in MODEL_FIELDS)
         keyboard = [
             [
                 InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
@@ -251,7 +273,8 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await query.edit_message_text(message, reply_markup=reply_markup)
+        await send_card_message(query.message, new_card, reply_markup)
+        await query.delete_message()
 
     else:
         await query.edit_message_text("\u274C Отменено")

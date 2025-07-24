@@ -15,6 +15,11 @@ class DummyMessage:
     async def reply_text(self, text, reply_markup=None):
         self.sent.append(text)
 
+    async def reply_photo(self, photo, caption="", reply_markup=None):
+        self.photo = photo
+        self.caption = caption
+        self.sent.append(caption)
+
 class DummyUpdate:
     def __init__(self):
         self.message = DummyMessage()
