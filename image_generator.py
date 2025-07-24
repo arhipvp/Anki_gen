@@ -15,8 +15,11 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 IMAGE_API_URL = os.getenv(
-    "IMAGE_API_URL", "https://image.pollinations.ai/prompt="
+    "IMAGE_API_URL", "https://image.pollinations.ai/prompt/"
 )
+if IMAGE_API_URL.endswith("="):
+    IMAGE_API_URL = IMAGE_API_URL[:-1]
+IMAGE_API_URL = IMAGE_API_URL.rstrip("/") + "/"
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
 
