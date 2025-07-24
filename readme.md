@@ -50,6 +50,7 @@ PROMPT_TEMPLATE_RU=Сгенерируй перевод, определение �
 SYSTEM_PROMPT_DE=Ты помогаешь создавать простые карточки ANKI. Отвечай строго в JSON со следующими ключами: {fields}.
 SYSTEM_PROMPT_RU=Ты помогаешь изучать русские слова. Отвечай строго в JSON со следующими ключами: {fields}.
 SUPPORTED_LANGUAGES=ru,de
+ENABLE_IMAGE_GENERATION=true
 Запусти Telegram-бота:
 
 bash

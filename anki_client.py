@@ -72,7 +72,13 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
 
     deck_name = os.getenv("ANKI_DECK_NAME", "MyAnkiDeck")
 
-    fields = {name: card.get(name, "") for name in MODEL_FIELDS}
+    fields = {}
+    for name in MODEL_FIELDS:
+        value = card.get(name, "")
+        if name.lower() in {"image", "picture", "img"} and value:
+            if not value.startswith("<img"):
+                value = f"<img src=\"{value}\" />"
+        fields[name] = value
     note = {
         "deckName": deck_name,
         "modelName": ANKI_MODEL_NAME,

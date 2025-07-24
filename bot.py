@@ -15,10 +15,12 @@ from telegram.ext import (
 from generator import generate_card
 import anki_client
 from anki_client import add_note_to_anki, check_anki_connect
+from image_generator import generate_image
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
+ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -60,6 +62,21 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     card = generate_card(word, lang)
     logger.info("Generated card: %s", card)
+
+    if ENABLE_IMAGES and card:
+        img_url = generate_image(word, lang)
+        if img_url:
+            img_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            if img_field:
+                card[img_field] = img_url
+                logger.info("Image added to card field '%s'", img_field)
+            else:
+                logger.warning("No image field found in model")
+        else:
+            logger.warning("Image generation failed, proceeding without it")
 
     if not card:
         logger.warning("Invalid card structure: %s", card)
@@ -117,6 +134,20 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await query.edit_message_text("\u26A0\uFE0F Предыдущее слово не найдено")
             return
         new_card = generate_card(word, lang)
+        if ENABLE_IMAGES and new_card:
+            img_url = generate_image(word, lang)
+            if img_url:
+                img_field = next(
+                    (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                    None,
+                )
+                if img_field:
+                    new_card[img_field] = img_url
+                    logger.info("Image added to card field '%s'", img_field)
+                else:
+                    logger.warning("No image field found in model")
+            else:
+                logger.warning("Image generation failed, proceeding without it")
         if not new_card:
             await query.edit_message_text(
                 "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова."
