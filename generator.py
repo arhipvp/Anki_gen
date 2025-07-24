@@ -40,9 +40,33 @@ PROMPTS = _load_prompts()
 MODEL_FIELDS: List[str] = get_model_fields()
 LLM_FIELDS: List[str] = ["FrontText", "BackText", "GrammarTable"]
 LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
-FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
-if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
-    FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
+
+
+def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
+    """Return mapping from LLM fields to Anki model fields."""
+
+    mapping: Dict[str, str] = {}
+    if not model_fields:
+        return mapping
+
+    # Front and Back are mapped by order
+    mapping["FrontText"] = model_fields[0]
+    if len(model_fields) > 1:
+        mapping["BackText"] = model_fields[1]
+    else:
+        mapping["BackText"] = model_fields[0]
+
+    # Try to find a dedicated field for the grammar table
+    grammar_field = next(
+        (f for f in model_fields if "gram" in f.lower()), None
+    )
+    if not grammar_field:
+        grammar_field = model_fields[-1]
+    mapping["GrammarTable"] = grammar_field
+    return mapping
+
+
+FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
@@ -77,9 +101,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     fresh_fields = refresh_model_fields()
     if fresh_fields:
         MODEL_FIELDS = fresh_fields
-        FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
-        if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
-            FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
+        FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
     prompt_template = _get_prompt(lang, "prompt_template")
     system_prompt = _get_prompt(lang, "system_prompt")
 
@@ -255,9 +277,7 @@ def generate_translation_card(
     fresh_fields = refresh_model_fields()
     if fresh_fields:
         MODEL_FIELDS = fresh_fields
-        FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
-        if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
-            FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
+        FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
     translation = translate_text(text, source_lang, target_lang)
     if translation is None:
