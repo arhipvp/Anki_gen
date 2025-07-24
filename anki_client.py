@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
 ANKI_DECK_NAME = os.getenv("ANKI_DECK_NAME", "Default")
+ANKI_MODEL_NAME = os.getenv("ANKI_MODEL_NAME", "Basic")
 
 
 def add_note_to_anki(card: Dict[str, str]) -> bool:
@@ -18,7 +19,7 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
 
     note = {
         "deckName": ANKI_DECK_NAME,
-        "modelName": "Basic",
+        "modelName": ANKI_MODEL_NAME,
         "fields": {
             "Front": f"{card.get('word', '')} — {card.get('translation', '')}",
             "Back": f"{card.get('definition', '')}\n\n{card.get('example', '')}",

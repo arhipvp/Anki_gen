@@ -42,6 +42,7 @@ OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
+ANKI_MODEL_NAME=Basic (and reversed card)-7c609
 SUPPORTED_LANGUAGES=ru,de
 Запусти Telegram-бота:
 
