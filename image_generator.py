@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
 
+from lexica_image_search import search_lexica_image
+
 import requests
 import openai
 from openai.error import OpenAIError
@@ -76,6 +78,10 @@ class ImageResult:
     error: Optional[str] = None
 
 
+class ImageGenerationError(Exception):
+    """Raised when image generation via Pollinations fails."""
+
+
 def generate_image(prompt: str) -> ImageResult:
     """Generate an image using the Pollinations API.
 
@@ -91,25 +97,41 @@ def generate_image(prompt: str) -> ImageResult:
         return ImageResult(None, "Пустой промт для генерации изображения")
 
     IMAGES_DIR.mkdir(exist_ok=True)
-    url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
     filename = _sanitize(prompt) + ".jpg"
+    url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
     logger.info("Final image prompt: %s", prompt)
     logger.info("Requesting image: %s -> %s", url, filename)
+
     try:
         resp = requests.get(url, timeout=60)
-        error = None
         if resp.status_code >= 400:
             logger.error("Image API error %s: %s", resp.status_code, resp.text)
-            error = f"HTTP {resp.status_code}"
+            raise ImageGenerationError(f"HTTP {resp.status_code}")
         resp.raise_for_status()
         path = IMAGES_DIR / filename
         with open(path, "wb") as f:
             f.write(resp.content)
         logger.info("Image saved to %s", path)
+        logger.info("Image generated using Pollinations")
         return ImageResult(str(path))
-    except requests.RequestException as exc:
-        logger.error("Image download failed: %s", exc)
-        return ImageResult(None, str(exc))
+    except (requests.RequestException, ImageGenerationError) as exc:
+        logger.error("Pollinations failed: %s", exc)
+        image_url = search_lexica_image(prompt)
+        if not image_url:
+            return ImageResult(None, str(exc))
+        try:
+            resp = requests.get(image_url, timeout=60)
+            resp.raise_for_status()
+            filename = _sanitize(prompt) + "_lexica.jpg"
+            path = IMAGES_DIR / filename
+            with open(path, "wb") as f:
+                f.write(resp.content)
+            logger.info("Image saved to %s", path)
+            logger.info("Image found via Lexica search")
+            return ImageResult(str(path))
+        except requests.RequestException as lex_exc:
+            logger.error("Lexica image download failed: %s", lex_exc)
+            return ImageResult(None, str(lex_exc))
     except Exception as exc:
         logger.error("Image generation failed: %s", exc)
         return ImageResult(None, str(exc))
