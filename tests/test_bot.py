@@ -89,3 +89,23 @@ async def test_edit_message_text(monkeypatch):
     await bot._edit_message(query, "text")
     assert query.text_edited
     assert msg.text == "text"
+
+
+@pytest.mark.asyncio
+async def test_process_phrase_translation(monkeypatch):
+    def fake_translate(text, src, tgt):
+        return {"Front": text, "Back": "перевод"}
+
+    def fake_generate(word, lang):
+        raise AssertionError("generate_card should not be called for phrases")
+
+    monkeypatch.setattr(bot, "generate_translation_card", fake_translate)
+    monkeypatch.setattr(bot, "generate_card", fake_generate)
+
+    update = DummyUpdate()
+    context = DummyContext()
+
+    await bot.process_word("это просто тестовая фраза", update, context)
+
+    assert context.user_data["generated_card"]["Front"] == "это просто тестовая фраза"
+

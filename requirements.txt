@@ -3,3 +3,5 @@ openai==0.27.8
 python-dotenv
 requests
 psutil>=5.9.0
+pytest
+pytest-asyncio

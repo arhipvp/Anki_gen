@@ -204,6 +204,71 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         return None
 
 
+def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
+    """Translate ``text`` from ``source_lang`` to ``target_lang`` using the LLM."""
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"You are a translator from {source_lang} to {target_lang}."
+                " Respond only with the translated text."
+            ),
+        },
+        {"role": "user", "content": text},
+    ]
+
+    try:
+        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        translation = response.choices[0].message.content.strip()
+        logger.info("Translation result: %s", translation)
+        return translation
+    except RateLimitError as rl_exc:
+        logger.warning(
+            "Rate limit error for model %s after %s requests: %s",
+            MODEL_NAME,
+            REQUEST_COUNT,
+            rl_exc,
+        )
+        raise RateLimitException(str(rl_exc)) from rl_exc
+    except openai.error.OpenAIError as api_exc:
+        status = getattr(api_exc, "http_status", "n/a")
+        logger.error("OpenAI API error %s: %s", status, api_exc)
+        if status == 429 or "rate limit" in str(api_exc).lower():
+            raise RateLimitException(str(api_exc)) from api_exc
+        return None
+    except Exception as exc:
+        logger.error("Failed to translate text: %s", exc)
+        return None
+
+
+def generate_translation_card(
+    text: str, source_lang: str, target_lang: str
+) -> Optional[Dict[str, str]]:
+    """Create a card with ``text`` translated from ``source_lang`` to ``target_lang``."""
+
+    global MODEL_FIELDS, FIELD_MAPPING
+    fresh_fields = refresh_model_fields()
+    if fresh_fields:
+        MODEL_FIELDS = fresh_fields
+        FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
+
+    translation = translate_text(text, source_lang, target_lang)
+    if translation is None:
+        return None
+
+    if len(MODEL_FIELDS) < 2:
+        logger.error("Not enough model fields to build a translation card: %s", MODEL_FIELDS)
+        return None
+
+    card = {
+        MODEL_FIELDS[0]: text,
+        MODEL_FIELDS[1]: translation,
+    }
+    logger.info("Generated translation card: %s", card)
+    return card
+
+
 def generate_image_prompt(word: str, lang: str) -> str:
     """Generate an English prompt for image creation.
 
