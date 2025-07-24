@@ -1,38 +1,41 @@
+import logging
 import os
+from typing import Dict
+
 import requests
-from typing import Dict, Any
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
 ANKI_DECK_NAME = os.getenv("ANKI_DECK_NAME", "Default")
 
 
-def add_note(card: Dict[str, str]) -> bool:
-    """Send a note to Anki via AnkiConnect."""
-    fields = {
-        "Front": card.get("word", ""),
-        "Back": "\n".join(
-            filter(None, [card.get("translation"), card.get("definition"), card.get("example")])
-        ),
-    }
-    note: Dict[str, Any] = {
+def add_note_to_anki(card: Dict[str, str]) -> bool:
+    """Add a new note to Anki via AnkiConnect."""
+
+    note = {
         "deckName": ANKI_DECK_NAME,
         "modelName": "Basic",
-        "fields": fields,
-        "options": {"allowDuplicate": False},
-        "tags": ["auto-generated"],
+        "fields": {
+            "Front": f"{card.get('word', '')} — {card.get('translation', '')}",
+            "Back": f"{card.get('definition', '')}\n\n{card.get('example', '')}",
+        },
     }
+
     payload = {"action": "addNote", "version": 6, "params": {"note": note}}
 
     try:
         response = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
-        if response.status_code != 200:
-            return False
+        response.raise_for_status()
         data = response.json()
-    except Exception:
+        if data.get("error"):
+            logger.error("AnkiConnect returned error: %s", data.get("error"))
+            return False
+        return True
+    except Exception as exc:
+        logger.error("Failed to add note to Anki: %s", exc)
         return False
-
-    return data.get("error") is None
 
