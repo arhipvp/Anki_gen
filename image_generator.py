@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import Optional
 
 import requests
+import openai
+from openai.error import OpenAIError
 from dotenv import load_dotenv
 from urllib.parse import quote_plus
 
@@ -17,10 +19,47 @@ IMAGE_API_URL = os.getenv(
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
 
+openai.api_key = os.getenv("OPENROUTER_API_KEY")
+openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+
+IMAGE_PROMPT_SYSTEM = os.getenv(
+    "IMAGE_PROMPT_SYSTEM",
+    "You generate short English prompts for AI image generation.",
+)
+IMAGE_PROMPT_TEMPLATE = os.getenv(
+    "IMAGE_PROMPT_TEMPLATE",
+    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
+)
+
 
 def _sanitize(word: str) -> str:
     return "_".join(word.split()).lower()
 
+
+def generate_image_prompt(word: str) -> Optional[str]:
+    """Return an English image prompt for ``word`` using the LLM."""
+    if not word:
+        logger.error("Empty word for prompt generation")
+        return None
+    user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip())
+    messages = [
+        {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
+        {"role": "user", "content": user_prompt},
+    ]
+    try:
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME, messages=messages
+        )
+        prompt = response.choices[0].message.content.strip()
+        logger.info("Image prompt generated: %s", prompt)
+        return prompt
+    except OpenAIError as exc:
+        logger.error("LLM error while creating image prompt: %s", exc)
+        return None
+    except Exception as exc:
+        logger.error("Failed to create image prompt: %s", exc)
+        return None
 
 def generate_image(prompt: str) -> Optional[str]:
     """Generate an image using the Pollinations API.
@@ -56,3 +95,12 @@ def generate_image(prompt: str) -> Optional[str]:
     except Exception as exc:
         logger.error("Image generation failed: %s", exc)
         return None
+
+
+def generate_image_for_word(word: str) -> Optional[str]:
+    """Generate an image for ``word`` using an LLM-created prompt."""
+    prompt = generate_image_prompt(word)
+    if not prompt:
+        logger.error("Unable to generate prompt for word '%s'", word)
+        return None
+    return generate_image(prompt)
