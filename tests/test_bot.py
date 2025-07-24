@@ -28,6 +28,21 @@ class DummyContext:
     def __init__(self):
         self.user_data = {}
 
+
+class DummyQuery:
+    def __init__(self, message):
+        self.message = message
+        self.caption_edited = False
+        self.text_edited = False
+
+    async def edit_message_text(self, text):
+        self.message.text = text
+        self.text_edited = True
+
+    async def edit_message_caption(self, caption):
+        self.message.caption = caption
+        self.caption_edited = True
+
 @pytest.mark.asyncio
 async def test_process_word_rate_limit(monkeypatch):
     def fake_generate_card(word, lang):
@@ -55,3 +70,22 @@ async def test_process_word_card_none(monkeypatch):
 
     assert any("Не удалось" in m for m in update.message.sent)
     assert "generated_card" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_edit_message_photo(monkeypatch):
+    msg = DummyMessage()
+    msg.photo = True
+    query = DummyQuery(msg)
+    await bot._edit_message(query, "text")
+    assert query.caption_edited
+    assert msg.caption == "text"
+
+
+@pytest.mark.asyncio
+async def test_edit_message_text(monkeypatch):
+    msg = DummyMessage()
+    query = DummyQuery(msg)
+    await bot._edit_message(query, "text")
+    assert query.text_edited
+    assert msg.text == "text"
