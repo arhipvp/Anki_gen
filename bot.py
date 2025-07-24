@@ -42,6 +42,14 @@ ANKI_INSTRUCTION = (
 )
 
 
+async def _edit_message(query, text: str) -> None:
+    """Edit the callback message regardless of its type."""
+    if query.message and query.message.photo:
+        await query.edit_message_caption(text)
+    else:
+        await query.edit_message_text(text)
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "Отправь мне одно слово, и я сгенерирую карточку ANKI"
@@ -204,13 +212,14 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     if action == "add" and card:
         if not anki_client.anki_available:
-            await query.edit_message_text(ANKI_INSTRUCTION)
+            await _edit_message(query, ANKI_INSTRUCTION)
             return
         if add_note_to_anki(card):
-            await query.edit_message_text("\u2705 Карточка добавлена в Anki")
+            await _edit_message(query, "\u2705 Карточка добавлена в Anki")
         else:
-            await query.edit_message_text(
-                "\u26A0\uFE0F Не удалось добавить карточку в Anki"
+            await _edit_message(
+                query,
+                "\u26A0\uFE0F Не удалось добавить карточку в Anki",
             )
         context.user_data.pop("generated_card", None)
         context.user_data.pop("image_path", None)
@@ -220,17 +229,18 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         lang = context.user_data.get("lang", LANGS[0])
         img_path_saved = context.user_data.get("image_path")
         if not word:
-            await query.edit_message_text("\u26A0\uFE0F Предыдущее слово не найдено")
+            await _edit_message(query, "\u26A0\uFE0F Предыдущее слово не найдено")
             return
         try:
             new_card = generate_card(word, lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit on regen: %s", exc)
-            await query.edit_message_text(RATE_LIMIT_MESSAGE)
+            await _edit_message(query, RATE_LIMIT_MESSAGE)
             return
         if not new_card:
-            await query.edit_message_text(
-                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова."
+            await _edit_message(
+                query,
+                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова.",
             )
             return
 
@@ -277,7 +287,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.delete_message()
 
     else:
-        await query.edit_message_text("\u274C Отменено")
+        await _edit_message(query, "\u274C Отменено")
         context.user_data.pop("generated_card", None)
         context.user_data.pop("image_path", None)
 
