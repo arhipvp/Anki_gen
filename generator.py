@@ -77,6 +77,16 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         )
         content = response.choices[0].message.content.strip()
         logger.info("Raw LLM response: %s", content)
+
+        # Remove surrounding code fences if present
+        if content.startswith("```"):
+            content = content[3:]
+            if content.lstrip().startswith("json"):
+                content = content.lstrip()[4:]
+            if content.endswith("```"):
+                content = content[:-3]
+            content = content.strip()
+
         parsed = json.loads(content)
         logger.info("Parsed JSON from LLM: %s", parsed)
         mapped: Dict[str, str] = {}
