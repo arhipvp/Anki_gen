@@ -6,9 +6,7 @@ import re
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
-import base64
 from urllib.parse import quote_plus
-import time
 
 import requests
 import openai
@@ -22,15 +20,12 @@ logger = logging.getLogger(__name__)
 
 IMAGE_API_URL = os.getenv("IMAGE_API_URL", "https://image.pollinations.ai/prompt/").rstrip("/") + "/"
 LEXICA_SEARCH_URL = os.getenv("LEXICA_SEARCH_URL", "https://lexica.art/api/v1/search?q=")
-GENAPI_URL = os.getenv("GENAPI_URL", "https://api.gen-api.ru/img2img/text2img")
+GENAPI_URL = os.getenv("GENAPI_URL", "https://gen-api.ru/api/sdxl-lightning")
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
 GENAPI_TOKEN = os.getenv("GENAPI_TOKEN")
-GENAPI_API_KEY = os.getenv("GENAPI_API_KEY")
 GENAPI_IMAGE_WIDTH = int(os.getenv("GENAPI_IMAGE_WIDTH", "512"))
 GENAPI_IMAGE_HEIGHT = int(os.getenv("GENAPI_IMAGE_HEIGHT", "512"))
-GENAPI_POLL_INTERVAL_SEC = int(os.getenv("GENAPI_POLL_INTERVAL_SEC", "2"))
-GENAPI_TIMEOUT_SEC = int(os.getenv("GENAPI_TIMEOUT_SEC", "20"))
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -121,105 +116,33 @@ def search_lexica_image(prompt: str) -> Optional[str]:
         logger.error("Lexica search failed: %s", exc)
         return None
 
-def generate_image_genapi_sdxl(prompt: str) -> Optional[str]:
-    """Generate image using GenAPI SDXL Lightning and save it."""
-    if not GENAPI_API_KEY:
-        logger.error("GENAPI_API_KEY not configured")
-        return None
+def generate_with_genapi(prompt: str) -> ImageResult:
+    """Generate an image using the GenAPI SDXL Lightning API."""
+    if not GENAPI_TOKEN:
+        logger.error("GENAPI token not configured")
+        return ImageResult(None, "GENAPI token missing")
 
-    post_url = "https://api.gen-api.ru/sdxl-lightning/generate"
-    headers = {"Authorization": f"Bearer {GENAPI_API_KEY}"}
+    headers = {"Authorization": f"Bearer {GENAPI_TOKEN}"}
     payload = {
         "prompt": prompt,
+        "num_images": 1,
         "width": GENAPI_IMAGE_WIDTH,
         "height": GENAPI_IMAGE_HEIGHT,
     }
 
     try:
-        resp = requests.post(post_url, json=payload, headers=headers, timeout=10)
+        resp = requests.post(GENAPI_URL, json=payload, headers=headers, timeout=30)
         resp.raise_for_status()
-        task_id = resp.json().get("task_id")
-        if not task_id:
-            logger.error("SDXL Lightning: no task id returned")
-            return None
-    except Exception as exc:
-        logger.error("SDXL Lightning request failed: %s", exc)
-        return None
-
-    deadline = time.time() + GENAPI_TIMEOUT_SEC
-    result_url = f"https://api.gen-api.ru/sdxl-lightning/result/{task_id}"
-    while time.time() < deadline:
-        try:
-            resp = requests.get(result_url, headers=headers, timeout=10)
-            resp.raise_for_status()
-            data = resp.json()
-            status = data.get("status")
-            if status == "success":
-                image_url = data.get("image_url")
-                if not image_url:
-                    logger.error("SDXL Lightning: success without image_url")
-                    return None
-                logger.info("✅ SDXL Lightning: image ready — %s", image_url)
-                filename = _sanitize(prompt) + "_sdxl.jpg"
-                try:
-                    img_resp = requests.get(image_url, timeout=60)
-                    img_resp.raise_for_status()
-                    IMAGES_DIR.mkdir(exist_ok=True)
-                    path = IMAGES_DIR / filename
-                    with open(path, "wb") as f:
-                        f.write(img_resp.content)
-                    logger.info("SDXL Lightning image saved to %s", path)
-                    return str(path)
-                except Exception as exc:
-                    logger.error("SDXL Lightning image download failed: %s", exc)
-                    return None
-            if status == "failed":
-                logger.error("SDXL Lightning generation failed")
-                return None
-        except Exception as exc:
-            logger.error("SDXL Lightning poll failed: %s", exc)
-            return None
-        time.sleep(GENAPI_POLL_INTERVAL_SEC)
-
-    logger.error("SDXL Lightning timeout after %s sec", GENAPI_TIMEOUT_SEC)
-    return None
-
-def generate_with_genapi(prompt: str) -> ImageResult:
-    """Generate an image using the GenAPI service."""
-    if not GENAPI_TOKEN:
-        logger.error("GENAPI token not configured")
-        return ImageResult(None, "GENAPI token missing")
-
-    url = GENAPI_URL
-    headers = {"Authorization": f"Bearer {GENAPI_TOKEN}"}
-    payload = {
-        "model": "sdxl-lightning",
-        "prompt": prompt,
-        "params": {"width": 1024, "height": 1024},
-    }
-    filename = _sanitize(prompt) + "_genapi.jpg"
-    logger.info("Requesting GenAPI image: %s", filename)
-    try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=60)
-        if resp.status_code >= 400:
-            logger.error(
-                "GenAPI response status: %s - %s", resp.status_code, resp.text
-            )
-            return ImageResult(None, f"HTTP {resp.status_code}")
         data = resp.json()
-        image_data = data.get("image")
-        if not image_data:
-            logger.error("GenAPI returned no image")
-            return ImageResult(None, "No image")
-        if "base64," in image_data:
-            image_data = image_data.split("base64,", 1)[1]
-        img_bytes = base64.b64decode(image_data)
-        IMAGES_DIR.mkdir(exist_ok=True)
-        path = IMAGES_DIR / filename
-        with open(path, "wb") as f:
-            f.write(img_bytes)
-        logger.info("GenAPI image saved to %s", path)
-        return ImageResult(str(path))
+        if isinstance(data, list) and data:
+            image_url = data[0]
+        else:
+            image_url = None
+        if not image_url:
+            logger.error("GenAPI returned no image URL")
+            return ImageResult(None, "No image URL")
+        logger.info("GenAPI image URL: %s", image_url)
+        return ImageResult(image_url)
     except Exception as exc:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))
@@ -255,11 +178,6 @@ def generate_image(prompt: str) -> ImageResult:
             logger.error("Lexica image download failed: %s", exc)
     else:
         logger.warning("Lexica search returned no results")
-
-    logger.warning("Trying SDXL Lightning fallback")
-    sdxl_path = generate_image_genapi_sdxl(prompt)
-    if sdxl_path:
-        return ImageResult(sdxl_path)
 
     logger.warning("Trying GenAPI fallback")
     genapi = generate_with_genapi(prompt)
