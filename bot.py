@@ -41,10 +41,17 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     card = generate_card(word, lang)
     logger.info("Generated card: %s", card)
 
-    if not card or not card.get("front") or not card.get("back"):
-        logger.warning("Card is invalid or incomplete: %s", card)
+    if not card:
+        logger.warning("Invalid card structure: %s", card)
         await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось создать карточку. Проверь генерацию."
+            "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
+        )
+        return
+
+    if not card.get("front") or not card.get("back"):
+        logger.warning("Invalid card structure: %s", card)
+        await update.message.reply_text(
+            "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
         )
         return
 
