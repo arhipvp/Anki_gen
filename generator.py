@@ -35,9 +35,14 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         {"role": "user", "content": user_prompt},
     ]
     try:
-        response = openai.ChatCompletion.create(model="gpt-3.5-turbo", messages=messages)
+        response = openai.ChatCompletion.create(
+            model="gpt-3.5-turbo", messages=messages
+        )
         content = response.choices[0].message.content.strip()
-        return json.loads(content)
+        logger.info("Raw LLM response: %s", content)
+        parsed = json.loads(content)
+        logger.info("Parsed JSON from LLM: %s", parsed)
+        return parsed
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
         return None
