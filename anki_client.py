@@ -33,8 +33,6 @@ def check_anki_connect() -> bool:
         anki_available = False
         return False
 
-# Run initial connectivity check
-check_anki_connect()
 
 def _fetch_model_fields() -> List[str]:
     """Fetch field names for the configured model from AnkiConnect."""
@@ -169,4 +167,7 @@ def sync_anki() -> bool:
     except Exception as exc:
         logger.error("Failed to sync Anki: %s", exc)
         return False
+
+# Run initial connectivity check after all functions are defined
+check_anki_connect()
 
