@@ -24,27 +24,30 @@ MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 
 # Prompt templates for different languages. Can be overridden via environment
 # variables. LLM answers using the standard keys defined in ``LLM_FIELDS``.
-PROMPT_TEMPLATE_DE = os.getenv(
-    "PROMPT_TEMPLATE_DE",
-    'Сгенерируй немецкое предложение с использованием слова "{word}". '
-    'Выдели это слово жирным. Затем сделай точный перевод предложения на русский.'
+DEFAULT_PROMPT_TEMPLATE_DE = (
+    "Сгенерируй немецкое предложение с использованием слова \"{word}\". "
+    "Выдели это слово жирным. Затем сделай точный перевод предложения на русский."
+)
+DEFAULT_PROMPT_TEMPLATE_RU = (
+    "Сгенерируй перевод, определение и пример использования слова \"{word}\"."
+)
+DEFAULT_SYSTEM_PROMPT_DE = (
+    "Ты помогаешь создавать простые карточки ANKI. "
+    "Отвечай строго в JSON со следующими ключами: {fields}."
+)
+DEFAULT_SYSTEM_PROMPT_RU = (
+    "Ты помогаешь изучать русские слова. "
+    "Отвечай строго в JSON со следующими ключами: {fields}."
 )
 
-PROMPT_TEMPLATE_RU = os.getenv(
-    "PROMPT_TEMPLATE_RU",
-    'Сгенерируй перевод, определение и пример использования слова "{word}".'
-)
+PROMPT_TEMPLATE_DE = os.getenv("PROMPT_TEMPLATE_DE", DEFAULT_PROMPT_TEMPLATE_DE)
+PROMPT_TEMPLATE_RU = os.getenv("PROMPT_TEMPLATE_RU", DEFAULT_PROMPT_TEMPLATE_RU)
 
 SYSTEM_PROMPT_DE = os.getenv(
-    "SYSTEM_PROMPT_DE",
-    "Ты помогаешь создавать простые карточки ANKI. "
-    "Отвечай строго в JSON со следующими ключами: {fields}.",
+    "SYSTEM_PROMPT_DE", DEFAULT_SYSTEM_PROMPT_DE
 ).format(fields=LLM_FIELDS_CSV)
-
 SYSTEM_PROMPT_RU = os.getenv(
-    "SYSTEM_PROMPT_RU",
-    "Ты помогаешь изучать русские слова. "
-    "Отвечай строго в JSON со следующими ключами: {fields}.",
+    "SYSTEM_PROMPT_RU", DEFAULT_SYSTEM_PROMPT_RU
 ).format(fields=LLM_FIELDS_CSV)
 
 
@@ -66,6 +69,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         + f" Верни плоский JSON с полями: {LLM_FIELDS_CSV}, где значения — строки. "
         "Не используй вложенные объекты."
     )
+    logger.info("System prompt: %s", system_prompt)
     logger.info("Final prompt: %s", user_prompt)
 
     messages = [
@@ -97,6 +101,12 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             if value is None:
                 logger.error("Field '%s' missing in LLM response", llm_key)
                 return None
+            if isinstance(value, str) and (value.strip() == "" or value.strip().startswith("{")):
+                logger.warning(
+                    "Field '%s' seems empty or contains JSON: %s",
+                    llm_key,
+                    value,
+                )
             if isinstance(value, str):
                 nested = value.strip()
                 if nested.startswith("{"):
@@ -138,6 +148,10 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             mapped[anki_key] = value
         logger.info("Mapped card JSON: %s", mapped)
         return mapped
+    except openai.error.OpenAIError as api_exc:
+        status = getattr(api_exc, "http_status", "n/a")
+        logger.error("OpenAI API error %s: %s", status, api_exc)
+        return None
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
         return None
