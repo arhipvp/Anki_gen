@@ -3,6 +3,7 @@ import os
 from typing import Dict, List
 
 import requests
+from requests import exceptions as req_exc
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,6 +13,26 @@ logger = logging.getLogger(__name__)
 ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
 ANKI_MODEL_NAME = os.getenv("ANKI_MODEL_NAME", "Basic")
 
+# Flag showing whether AnkiConnect is reachable
+anki_available: bool = False
+
+# Define connectivity check function
+def check_anki_connect() -> bool:
+    """Check if AnkiConnect is reachable and cache the result."""
+    global anki_available
+    payload = {"action": "version", "version": 6}
+    try:
+        resp = requests.post(ANKI_CONNECT_URL, json=payload, timeout=3)
+        resp.raise_for_status()
+        anki_available = True
+        return True
+    except (req_exc.ConnectionError, req_exc.Timeout) as exc:
+        logger.error("Cannot connect to AnkiConnect: %s", exc)
+        anki_available = False
+        return False
+
+# Run initial connectivity check
+check_anki_connect()
 
 def _fetch_model_fields() -> List[str]:
     """Fetch field names for the configured model from AnkiConnect."""
