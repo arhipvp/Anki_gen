@@ -1,14 +1,24 @@
 import os
 import json
-from typing import Dict
+import logging
+import re
+from typing import Dict, Optional
 
 import openai
 from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+
+CARD_PROMPT_TEMPLATE = os.getenv(
+    "CARD_GENERATION_PROMPT",
+    'Создай ANKI-карточку для слова "{word}" на языке "{lang}". '
+    'Верни результат в формате JSON с полями: word, translation, definition, example, lang.'
+)
 
 SYSTEM_PROMPT = (
     "Ты помогаешь создавать простые карточки ANKI. "
@@ -17,26 +27,20 @@ SYSTEM_PROMPT = (
 )
 
 
-def generate_card(word: str) -> Dict[str, str]:
+def generate_card(word: str) -> Optional[Dict[str, str]]:
+    """Generate a card using OpenRouter and return it as a dict."""
+
+    lang = "ru" if re.search(r"[а-яА-Я]", word) else "de"
+    user_prompt = CARD_PROMPT_TEMPLATE.format(word=word.strip(), lang=lang)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": word.strip()},
+        {"role": "user", "content": user_prompt},
     ]
-    response = openai.ChatCompletion.create(
-        model="gpt-3.5-turbo",
-        messages=messages,
-    )
-    content = response.choices[0].message.content.strip()
     try:
+        response = openai.ChatCompletion.create(model="gpt-3.5-turbo", messages=messages)
+        content = response.choices[0].message.content.strip()
         return json.loads(content)
-    except json.JSONDecodeError:
-        # Если модель вернула невалидный JSON, попытаемся извлечь его между ```
-        if "```" in content:
-            start = content.find("{")
-            end = content.rfind("}") + 1
-            try:
-                return json.loads(content[start:end])
-            except Exception:
-                pass
-        return {}
+    except Exception as e:
+        logger.error("Failed to generate or parse card: %s", e)
+        return None
 
