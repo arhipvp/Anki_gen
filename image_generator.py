@@ -4,23 +4,18 @@ import re
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+from urllib.parse import quote_plus
 
 import requests
 import openai
 from openai.error import OpenAIError
 from dotenv import load_dotenv
-from urllib.parse import quote_plus
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-IMAGE_API_URL = os.getenv(
-    "IMAGE_API_URL", "https://image.pollinations.ai/prompt/"
-)
-if IMAGE_API_URL.endswith("="):
-    IMAGE_API_URL = IMAGE_API_URL[:-1]
-IMAGE_API_URL = IMAGE_API_URL.rstrip("/") + "/"
+IMAGE_API_URL = os.getenv("IMAGE_API_URL", "https://image.pollinations.ai/prompt/").rstrip("/") + "/"
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
 
@@ -30,19 +25,23 @@ MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 
 IMAGE_PROMPT_SYSTEM = os.getenv(
     "IMAGE_PROMPT_SYSTEM",
-    "You generate short English prompts for AI image generation.",
+    "You generate short English prompts for AI image generation."
 )
 IMAGE_PROMPT_TEMPLATE = os.getenv(
     "IMAGE_PROMPT_TEMPLATE",
-    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
+    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
 )
 
+@dataclass
+class ImageResult:
+    """Result of an image generation request."""
+    path: Optional[str]
+    error: Optional[str] = None
 
 def _sanitize(word: str) -> str:
     """Return a safe filename fragment derived from ``word``."""
     sanitized = re.sub(r"[^\w\-]", "_", word.lower())
     return sanitized[:100]
-
 
 def generate_image_prompt(word: str) -> Optional[str]:
     """Return an English image prompt for ``word`` using the LLM."""
@@ -55,42 +54,30 @@ def generate_image_prompt(word: str) -> Optional[str]:
         {"role": "user", "content": user_prompt},
     ]
     try:
-        response = openai.ChatCompletion.create(
-            model=MODEL_NAME, messages=messages
-        )
+        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         prompt = response.choices[0].message.content.strip()
         logger.info("Image prompt generated: %s", prompt)
         return prompt
     except OpenAIError as exc:
         logger.error("LLM error while creating image prompt: %s", exc)
-        return None
     except Exception as exc:
         logger.error("Failed to create image prompt: %s", exc)
-        return None
-
-@dataclass
-class ImageResult:
-    """Result of an image generation request."""
-
-    path: Optional[str]
-    error: Optional[str] = None
-
+    return None
 
 def generate_with_pollinations(prompt: str) -> ImageResult:
     """Generate an image using the Pollinations API."""
-
-    url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
     filename = _sanitize(prompt) + ".jpg"
+    url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
     logger.info("Final image prompt: %s", prompt)
     logger.info("Requesting image: %s -> %s", url, filename)
+
     try:
         resp = requests.get(url, timeout=60)
-        error = None
         if resp.status_code >= 400:
             logger.error("Image API error %s: %s", resp.status_code, resp.text)
-            error = f"HTTP {resp.status_code}"
-        resp.raise_for_status()
+            return ImageResult(None, f"HTTP {resp.status_code}")
         path = IMAGES_DIR / filename
+        IMAGES_DIR.mkdir(exist_ok=True)
         with open(path, "wb") as f:
             f.write(resp.content)
         logger.info("Image saved to %s", path)
@@ -99,10 +86,8 @@ def generate_with_pollinations(prompt: str) -> ImageResult:
         logger.error("Pollinations image generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
-
 def search_lexica_image(prompt: str) -> Optional[str]:
     """Return image URL from Lexica search."""
-
     url = f"https://lexica.art/api/v1/search?q={quote_plus(prompt)}"
     try:
         resp = requests.get(url, timeout=10)
@@ -117,10 +102,8 @@ def search_lexica_image(prompt: str) -> Optional[str]:
         logger.error("Lexica search failed: %s", exc)
         return None
 
-
 def generate_image(prompt: str) -> ImageResult:
     """Generate an image using Pollinations with Lexica fallback."""
-
     if not ENABLE:
         logger.info("Image generation disabled")
         return ImageResult(None, "Генерация изображений отключена")
@@ -128,8 +111,6 @@ def generate_image(prompt: str) -> ImageResult:
     if not prompt:
         logger.error("Empty prompt for image generation")
         return ImageResult(None, "Пустой промт для генерации изображения")
-
-    IMAGES_DIR.mkdir(exist_ok=True)
 
     pollinations = generate_with_pollinations(prompt)
     if pollinations.path:
@@ -152,7 +133,6 @@ def generate_image(prompt: str) -> ImageResult:
     except Exception as exc:
         logger.error("Lexica image download failed: %s", exc)
         return ImageResult(None, str(exc))
-
 
 def generate_image_for_word(word: str) -> ImageResult:
     """Generate an image for ``word`` using an LLM-created prompt."""
