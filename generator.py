@@ -8,7 +8,7 @@ import openai
 from openai.error import RateLimitError
 from dotenv import load_dotenv
 
-from anki_client import get_model_fields
+from anki_client import get_model_fields, refresh_model_fields
 
 PROMPTS_FILE = os.getenv("PROMPTS_FILE", "prompts.json")
 
@@ -70,7 +70,12 @@ REQUEST_COUNT = 0
 def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     """Generate a card using OpenRouter and return it as a dict."""
 
-    global REQUEST_COUNT
+    global REQUEST_COUNT, MODEL_FIELDS, FIELD_MAPPING
+    # Refresh model fields in case Anki became available after startup
+    fresh_fields = refresh_model_fields()
+    if fresh_fields:
+        MODEL_FIELDS = fresh_fields
+        FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
     prompt_template = _get_prompt(lang, "prompt_template")
     system_prompt = _get_prompt(lang, "system_prompt")
 
