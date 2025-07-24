@@ -20,6 +20,7 @@ logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 
 # Prompt templates for different languages. Can be overridden via environment
 # variables. LLM answers using the standard keys defined in ``LLM_FIELDS``.
@@ -71,7 +72,8 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     ]
     try:
         response = openai.ChatCompletion.create(
-            model="gpt-3.5-turbo", messages=messages
+            model=MODEL_NAME,
+            messages=messages,
         )
         content = response.choices[0].message.content.strip()
         logger.info("Raw LLM response: %s", content)
