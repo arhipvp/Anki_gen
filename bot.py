@@ -2,11 +2,12 @@ import logging
 import os
 import re
 from dotenv import load_dotenv
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
     MessageHandler,
+    CallbackQueryHandler,
     ContextTypes,
     filters,
 )
@@ -57,15 +58,74 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             )
             return
 
+    context.user_data["generated_card"] = card
+    context.user_data["word"] = word
+    context.user_data["lang"] = lang
+
     message = "\n".join(card.get(f, "") for f in MODEL_FIELDS)
-    await update.message.reply_text(message)
-    if add_note_to_anki(card):
-        await update.message.reply_text("\u2705 Карточка добавлена в Anki")
-    else:
-        logger.warning("Failed to add card to Anki")
-        await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось добавить карточку в Anki"
-        )
+    keyboard = [
+        [
+            InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
+            InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+            InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
+        ]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    await update.message.reply_text(message, reply_markup=reply_markup)
+
+
+async def handle_card_action(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle inline button presses for card actions."""
+    query = update.callback_query
+    await query.answer()
+    action = query.data
+    card = context.user_data.get("generated_card")
+
+    if action == "add" and card:
+        if add_note_to_anki(card):
+            await query.edit_message_text("\u2705 Карточка добавлена в Anki")
+        else:
+            await query.edit_message_text(
+                "\u26A0\uFE0F Не удалось добавить карточку в Anki"
+            )
+        context.user_data.pop("generated_card", None)
+    elif action == "regen":
+        word = context.user_data.get("word")
+        lang = context.user_data.get("lang", LANGS[0])
+        if not word:
+            await query.edit_message_text(
+                "\u26A0\uFE0F Предыдущее слово не найдено"
+            )
+            return
+        new_card = generate_card(word, lang)
+        if not new_card:
+            await query.edit_message_text(
+                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова."
+            )
+            return
+        context.user_data["generated_card"] = new_card
+        card = new_card
+        message = "\n".join(card.get(f, "") for f in MODEL_FIELDS)
+        keyboard = [
+            [
+                InlineKeyboardButton(
+                    "\u2705 Добавить в Anki", callback_data="add"
+                ),
+                InlineKeyboardButton(
+                    "\u267B\uFE0F Перегенерировать", callback_data="regen"
+                ),
+                InlineKeyboardButton(
+                    "\u274C Отменить", callback_data="cancel"
+                ),
+            ]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text(message, reply_markup=reply_markup)
+    else:  # cancel or unknown
+        await query.edit_message_text("\u274C Отменено")
+        context.user_data.pop("generated_card", None)
 
 
 def main() -> None:
@@ -74,6 +134,7 @@ def main() -> None:
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
+    application.add_handler(CallbackQueryHandler(handle_card_action))
     application.run_polling()
 
 
