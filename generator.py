@@ -13,15 +13,16 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 MODEL_FIELDS: List[str] = get_model_fields()
-FIELDS_CSV = ", ".join(MODEL_FIELDS)
+LLM_FIELDS: List[str] = ["FrontText", "BackText"]
+LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
+FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 
 # Prompt templates for different languages. Can be overridden via environment
-# variables. The German template already returns the "front" and "back" fields
-# expected by Anki, the Russian one provides a richer structure.
+# variables. LLM answers using the standard keys defined in ``LLM_FIELDS``.
 PROMPT_TEMPLATE_DE = os.getenv(
     "PROMPT_TEMPLATE_DE",
     'Сгенерируй немецкое предложение с использованием слова "{word}". '
@@ -35,12 +36,12 @@ PROMPT_TEMPLATE_RU = os.getenv(
 
 SYSTEM_PROMPT_DE = (
     "Ты помогаешь создавать простые карточки ANKI. "
-    f"Отвечай строго в JSON со следующими ключами: {FIELDS_CSV}."
+    f"Отвечай строго в JSON со следующими ключами: {LLM_FIELDS_CSV}."
 )
 
 SYSTEM_PROMPT_RU = (
     "Ты помогаешь изучать русские слова. "
-    f"Отвечай строго в JSON со следующими ключами: {FIELDS_CSV}."
+    f"Отвечай строго в JSON со следующими ключами: {LLM_FIELDS_CSV}."
 )
 
 
@@ -59,7 +60,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
     user_prompt = (
         prompt_template.format(word=word.strip())
-        + f" Верни плоский JSON с полями: {FIELDS_CSV}, где значения — строки. "
+        + f" Верни плоский JSON с полями: {LLM_FIELDS_CSV}, где значения — строки. "
         "Не используй вложенные объекты."
     )
     logger.info("Final prompt: %s", user_prompt)
@@ -76,32 +77,35 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         logger.info("Raw LLM response: %s", content)
         parsed = json.loads(content)
         logger.info("Parsed JSON from LLM: %s", parsed)
-        for field in MODEL_FIELDS:
-            value = parsed.get(field)
+        mapped: Dict[str, str] = {}
+        for llm_key, anki_key in FIELD_MAPPING.items():
+            value = parsed.get(llm_key)
             if value is None:
-                raise ValueError(f"Field '{field}' missing or empty")
+                logger.error("Field '%s' missing in LLM response", llm_key)
+                return None
             if isinstance(value, dict):
                 extracted = value.get("definition") or value.get("example")
                 if extracted:
-                    parsed[field] = extracted
+                    value = extracted
                     logger.warning(
-                        "Extracted '%s' from nested dict for field '%s'", extracted, field
+                        "Extracted '%s' from nested dict for field '%s'", extracted, llm_key
                     )
                 else:
                     logger.warning(
                         "\u274C Формат ответа от ИИ некорректен. Проверь промт или шаблон."
                     )
                     return None
-            if not isinstance(parsed.get(field), str):
+            if not isinstance(value, str):
                 try:
-                    parsed[field] = str(parsed[field])
+                    value = str(value)
                 except Exception as conv_exc:
                     logger.error(
-                        "Failed to convert field '%s' to str: %s", field, conv_exc
+                        "Failed to convert field '%s' to str: %s", llm_key, conv_exc
                     )
                     return None
-        logger.info("Final card JSON: %s", parsed)
-        return parsed
+            mapped[anki_key] = value
+        logger.info("Mapped card JSON: %s", mapped)
+        return mapped
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
         return None
