@@ -32,7 +32,7 @@ yaml
 
 ```bash
 pip install -r requirements.txt
-Создай .env файл:
+Создай файл `.env` на основе `.env.example`:
 
 env
 Копировать
