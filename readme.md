@@ -46,7 +46,7 @@ ANKI_DECK_NAME=НазваниеТвоейКолоды
 bash
 Копировать
 Редактировать
-python bot.py
+python main.py
 🔌 Требования на ПК
 Установлен Anki
 
@@ -61,6 +61,7 @@ bash
 Копировать
 Редактировать
 anki_bot/
+├── main.py              # Точка входа
 ├── bot.py               # Telegram-логика
 ├── generator.py         # Генерация карточки через OpenRouter
 ├── anki_client.py       # Отправка карточки в ANKI
