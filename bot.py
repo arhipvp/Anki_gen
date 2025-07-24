@@ -64,7 +64,13 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     logger.info("Generated card: %s", card)
 
     if ENABLE_IMAGES and card:
-        img_path = generate_image(word, lang)
+        prompt_parts = [word]
+        for val in card.values():
+            if isinstance(val, str) and val.strip():
+                prompt_parts.append(val.split(".")[0])
+                break
+        img_prompt = " ".join(prompt_parts)
+        img_path = generate_image(img_prompt)
         if img_path:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
@@ -135,7 +141,13 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             return
         new_card = generate_card(word, lang)
         if ENABLE_IMAGES and new_card:
-            img_path = generate_image(word, lang)
+            prompt_parts = [word]
+            for val in new_card.values():
+                if isinstance(val, str) and val.strip():
+                    prompt_parts.append(val.split(".")[0])
+                    break
+            img_prompt = " ".join(prompt_parts)
+            img_path = generate_image(img_prompt)
             if img_path:
                 img_field = next(
                     (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
