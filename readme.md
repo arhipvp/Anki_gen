@@ -74,7 +74,7 @@ anki_bot/
 ├── bot.py               # Telegram-логика
 ├── generator.py         # Генерация карточки через OpenRouter
 ├── anki_client.py       # Отправка карточки в ANKI
-├── .env                 # Секреты
+├── .env.example         # Пример настроек
 ├── requirements.txt     # Зависимости
 ├── README.md
 ├── System.md
