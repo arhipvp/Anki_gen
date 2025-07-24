@@ -20,12 +20,16 @@ logger = logging.getLogger(__name__)
 
 IMAGE_API_URL = os.getenv("IMAGE_API_URL", "https://image.pollinations.ai/prompt/").rstrip("/") + "/"
 LEXICA_SEARCH_URL = os.getenv("LEXICA_SEARCH_URL", "https://lexica.art/api/v1/search?q=")
-GENAPI_URL = os.getenv("GENAPI_URL", "https://gen-api.ru/api/sdxl-lightning")
+GENAPI_URL = os.getenv("GENAPI_URL", "https://gen-api.ru/model/sdxl-lightning/api")
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 IMAGES_DIR = Path("images")
-GENAPI_TOKEN = os.getenv("GENAPI_TOKEN")
-GENAPI_IMAGE_WIDTH = int(os.getenv("GENAPI_IMAGE_WIDTH", "512"))
-GENAPI_IMAGE_HEIGHT = int(os.getenv("GENAPI_IMAGE_HEIGHT", "512"))
+ANKI_MEDIA_DIR = Path("anki_media")
+GENAPI_API_KEY = os.getenv("GENAPI_API_KEY")
+GENAPI_WIDTH = int(os.getenv("GENAPI_WIDTH", 480))
+GENAPI_HEIGHT = int(os.getenv("GENAPI_HEIGHT", 480))
+GENAPI_STEPS = int(os.getenv("GENAPI_STEPS", 10))
+GENAPI_GUIDANCE_SCALE = float(os.getenv("GENAPI_GUIDANCE_SCALE", 5.0))
+GENAPI_NUM_IMAGES = int(os.getenv("GENAPI_NUM_IMAGES", 1))
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -118,31 +122,42 @@ def search_lexica_image(prompt: str) -> Optional[str]:
 
 def generate_with_genapi(prompt: str) -> ImageResult:
     """Generate an image using the GenAPI SDXL Lightning API."""
-    if not GENAPI_TOKEN:
-        logger.error("GENAPI token not configured")
-        return ImageResult(None, "GENAPI token missing")
+    if not GENAPI_API_KEY:
+        logger.error("GENAPI_API_KEY not configured")
+        return ImageResult(None, "GENAPI key missing")
 
-    headers = {"Authorization": f"Bearer {GENAPI_TOKEN}"}
+    headers = {"Authorization": f"Bearer {GENAPI_API_KEY}"}
     payload = {
         "prompt": prompt,
-        "num_images": 1,
-        "width": GENAPI_IMAGE_WIDTH,
-        "height": GENAPI_IMAGE_HEIGHT,
+        "width": GENAPI_WIDTH,
+        "height": GENAPI_HEIGHT,
+        "num_images": GENAPI_NUM_IMAGES,
+        "guidance_scale": GENAPI_GUIDANCE_SCALE,
+        "steps": GENAPI_STEPS,
     }
 
     try:
         resp = requests.post(GENAPI_URL, json=payload, headers=headers, timeout=30)
         resp.raise_for_status()
         data = resp.json()
-        if isinstance(data, list) and data:
-            image_url = data[0]
-        else:
-            image_url = None
-        if not image_url:
-            logger.error("GenAPI returned no image URL")
-            return ImageResult(None, "No image URL")
+        if not isinstance(data, list) or not data:
+            logger.error("GenAPI returned empty response")
+            return ImageResult(None, "Empty response")
+
+        image_url = data[0]
         logger.info("GenAPI image URL: %s", image_url)
-        return ImageResult(image_url)
+
+        img_resp = requests.get(image_url, timeout=60)
+        img_resp.raise_for_status()
+
+        ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
+        filename = _sanitize(prompt) + ext
+        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+        path = ANKI_MEDIA_DIR / filename
+        with open(path, "wb") as f:
+            f.write(img_resp.content)
+        logger.info("GenAPI image saved to %s", path)
+        return ImageResult(str(path))
     except Exception as exc:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))

@@ -46,11 +46,14 @@ OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=gpt-3.5-turbo
 IMAGE_API_URL=https://image.pollinations.ai/prompt/
-GENAPI_TOKEN=твой_api_key_here
 LEXICA_SEARCH_URL=https://lexica.art/api/v1/search?q=
-GENAPI_URL=https://gen-api.ru/api/sdxl-lightning
-GENAPI_IMAGE_WIDTH=512
-GENAPI_IMAGE_HEIGHT=512
+GENAPI_URL=https://gen-api.ru/model/sdxl-lightning/api
+GENAPI_API_KEY=твой_api_key_here
+GENAPI_WIDTH=480
+GENAPI_HEIGHT=480
+GENAPI_STEPS=10
+GENAPI_GUIDANCE_SCALE=5.0
+GENAPI_NUM_IMAGES=1
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
