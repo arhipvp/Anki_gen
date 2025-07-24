@@ -76,21 +76,9 @@ class ImageResult:
     error: Optional[str] = None
 
 
-def generate_image(prompt: str) -> ImageResult:
-    """Generate an image using the Pollinations API.
+def generate_with_pollinations(prompt: str) -> ImageResult:
+    """Generate an image using the Pollinations API."""
 
-    Returns ``ImageResult`` with the local file path or an error message.
-    """
-
-    if not ENABLE:
-        logger.info("Image generation disabled")
-        return ImageResult(None, "Генерация изображений отключена")
-
-    if not prompt:
-        logger.error("Empty prompt for image generation")
-        return ImageResult(None, "Пустой промт для генерации изображения")
-
-    IMAGES_DIR.mkdir(exist_ok=True)
     url = f"{IMAGE_API_URL}{quote_plus(prompt)}"
     filename = _sanitize(prompt) + ".jpg"
     logger.info("Final image prompt: %s", prompt)
@@ -107,11 +95,62 @@ def generate_image(prompt: str) -> ImageResult:
             f.write(resp.content)
         logger.info("Image saved to %s", path)
         return ImageResult(str(path))
-    except requests.RequestException as exc:
-        logger.error("Image download failed: %s", exc)
-        return ImageResult(None, str(exc))
     except Exception as exc:
-        logger.error("Image generation failed: %s", exc)
+        logger.error("Pollinations image generation failed: %s", exc)
+        return ImageResult(None, str(exc))
+
+
+def search_lexica_image(prompt: str) -> Optional[str]:
+    """Return image URL from Lexica search."""
+
+    url = f"https://lexica.art/api/v1/search?q={quote_plus(prompt)}"
+    try:
+        resp = requests.get(url, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        images = data.get("images") or data.get("results") or []
+        if not images:
+            return None
+        first = images[0]
+        return first.get("src") or first.get("srcSmall") or first.get("url")
+    except Exception as exc:
+        logger.error("Lexica search failed: %s", exc)
+        return None
+
+
+def generate_image(prompt: str) -> ImageResult:
+    """Generate an image using Pollinations with Lexica fallback."""
+
+    if not ENABLE:
+        logger.info("Image generation disabled")
+        return ImageResult(None, "Генерация изображений отключена")
+
+    if not prompt:
+        logger.error("Empty prompt for image generation")
+        return ImageResult(None, "Пустой промт для генерации изображения")
+
+    IMAGES_DIR.mkdir(exist_ok=True)
+
+    pollinations = generate_with_pollinations(prompt)
+    if pollinations.path:
+        return pollinations
+
+    logger.info("Pollinations failed, trying Lexica")
+    url = search_lexica_image(prompt)
+    if not url:
+        return pollinations
+
+    filename = _sanitize(prompt) + "_lexica.jpg"
+    try:
+        resp = requests.get(url, timeout=60)
+        resp.raise_for_status()
+        path = IMAGES_DIR / filename
+        with open(path, "wb") as f:
+            f.write(resp.content)
+        logger.info("Lexica image saved to %s", path)
+        return ImageResult(str(path))
+    except Exception as exc:
+        logger.error("Lexica image download failed: %s", exc)
         return ImageResult(None, str(exc))
 
 

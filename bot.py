@@ -213,7 +213,14 @@ async def process_word(
         )
         return
 
+    optional = {
+        f
+        for f in MODEL_FIELDS
+        if any(x in f.lower() for x in ("image", "picture", "img", "grammar"))
+    }
     for field in MODEL_FIELDS:
+        if field in optional:
+            continue
         if not card.get(field):
             logger.warning("Field '%s' missing in card: %s", field, card)
             await update.message.reply_text(
