@@ -64,14 +64,14 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     logger.info("Generated card: %s", card)
 
     if ENABLE_IMAGES and card:
-        img_url = generate_image(word, lang)
-        if img_url:
+        img_path = generate_image(word, lang)
+        if img_path:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
                 None,
             )
             if img_field:
-                card[img_field] = img_url
+                card[img_field] = img_path
                 logger.info("Image added to card field '%s'", img_field)
             else:
                 logger.warning("No image field found in model")
@@ -135,14 +135,14 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             return
         new_card = generate_card(word, lang)
         if ENABLE_IMAGES and new_card:
-            img_url = generate_image(word, lang)
-            if img_url:
+            img_path = generate_image(word, lang)
+            if img_path:
                 img_field = next(
                     (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
                     None,
                 )
                 if img_field:
-                    new_card[img_field] = img_url
+                    new_card[img_field] = img_path
                     logger.info("Image added to card field '%s'", img_field)
                 else:
                     logger.warning("No image field found in model")

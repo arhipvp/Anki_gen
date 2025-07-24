@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 from typing import Dict, List
@@ -67,6 +68,34 @@ def get_model_fields() -> List[str]:
     return MODEL_FIELDS
 
 
+def store_media_file(path: str) -> bool:
+    """Upload a local file to Anki's media collection."""
+    filename = os.path.basename(path)
+    try:
+        with open(path, "rb") as f:
+            data_b64 = base64.b64encode(f.read()).decode("utf-8")
+    except Exception as exc:
+        logger.error("Failed to read media file %s: %s", path, exc)
+        return False
+    payload = {
+        "action": "storeMediaFile",
+        "version": 6,
+        "params": {"filename": filename, "data": data_b64},
+    }
+    try:
+        resp = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        resp.raise_for_status()
+        result = resp.json()
+        if result.get("error"):
+            logger.error("AnkiConnect media error: %s", result.get("error"))
+            return False
+        logger.info("Stored media file %s", filename)
+        return True
+    except Exception as exc:
+        logger.error("Failed to store media file: %s", exc)
+        return False
+
+
 def add_note_to_anki(card: Dict[str, str]) -> bool:
     """Add a new note to Anki via AnkiConnect."""
 
@@ -76,7 +105,12 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
     for name in MODEL_FIELDS:
         value = card.get(name, "")
         if name.lower() in {"image", "picture", "img"} and value:
-            if not value.startswith("<img"):
+            if os.path.isfile(value):
+                if store_media_file(value):
+                    value = f"<img src=\"{os.path.basename(value)}\" />"
+                else:
+                    value = ""
+            elif not value.startswith("<img"):
                 value = f"<img src=\"{value}\" />"
         fields[name] = value
     note = {
