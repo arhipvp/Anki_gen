@@ -12,7 +12,7 @@ from telegram.ext import (
 )
 
 from generator import generate_card
-from anki_client import add_note_to_anki
+from anki_client import add_note_to_anki, get_model_fields
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -20,6 +20,7 @@ LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+MODEL_FIELDS = get_model_fields()
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -48,14 +49,15 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
-    if not card.get("front") or not card.get("back"):
-        logger.warning("Invalid card structure: %s", card)
-        await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
-        )
-        return
+    for field in MODEL_FIELDS:
+        if not card.get(field):
+            logger.warning("Field '%s' missing in card: %s", field, card)
+            await update.message.reply_text(
+                "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
+            )
+            return
 
-    message = f"{card.get('front', '')}\n{card.get('back', '')}"
+    message = "\n".join(card.get(f, "") for f in MODEL_FIELDS)
     await update.message.reply_text(message)
     if add_note_to_anki(card):
         await update.message.reply_text("\u2705 Карточка добавлена в Anki")
