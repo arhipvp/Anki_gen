@@ -85,6 +85,24 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             if value is None:
                 logger.error("Field '%s' missing in LLM response", llm_key)
                 return None
+            if isinstance(value, str):
+                nested = value.strip()
+                if nested.startswith("{"):
+                    try:
+                        nested_obj = json.loads(nested)
+                        if isinstance(nested_obj, dict):
+                            logger.info(
+                                "Parsed nested JSON for field '%s': %s",
+                                llm_key,
+                                nested_obj,
+                            )
+                            value = "\n".join(f"{k}: {v}" for k, v in nested_obj.items())
+                    except Exception as parse_exc:
+                        logger.warning(
+                            "Failed to parse nested JSON in field '%s': %s",
+                            llm_key,
+                            parse_exc,
+                        )
             if isinstance(value, dict):
                 extracted = value.get("definition") or value.get("example")
                 if extracted:
