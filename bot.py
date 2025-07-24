@@ -26,6 +26,10 @@ ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 MODEL_FIELDS = anki_client.get_model_fields()
+RATE_LIMIT_MESSAGE = (
+    "\U0001F6D1 Превышен лимит запросов к модели. "
+    "Попробуйте повторить запрос позднее."
+)
 
 ANKI_INSTRUCTION = (
     "\U0001F6D1 Anki не подключен\n\n"
@@ -71,9 +75,7 @@ async def process_word(
         card = generate_card(word, lang)
     except RateLimitException as exc:
         logger.error("Rate limit hit: %s", exc)
-        await update.message.reply_text(
-            "\u26A0\uFE0F Превышен лимит запросов к модели. Попробуйте позднее."
-        )
+        await update.message.reply_text(RATE_LIMIT_MESSAGE)
         return
     logger.info("Generated card: %s", card)
 
@@ -84,7 +86,7 @@ async def process_word(
         )
         return
 
-    if image_path:
+    if card and image_path:
         img_field = next(
             (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
             None,
@@ -206,9 +208,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             new_card = generate_card(word, lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit on regen: %s", exc)
-            await query.edit_message_text(
-                "\u26A0\uFE0F Превышен лимит запросов к модели. Попробуйте позднее."
-            )
+            await query.edit_message_text(RATE_LIMIT_MESSAGE)
             return
         if not new_card:
             await query.edit_message_text(
@@ -216,7 +216,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             )
             return
 
-        if img_path_saved:
+        if img_path_saved and new_card:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
                 None,
@@ -227,7 +227,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             else:
                 logger.warning("No image field found in model to store user photo")
             logger.info("User image supplied. Skipping AI image generation")
-        elif ENABLE_IMAGES:
+        elif ENABLE_IMAGES and new_card:
             prompt_parts = [word]
             for val in new_card.values():
                 if isinstance(val, str) and val.strip():
