@@ -78,13 +78,13 @@ async def process_word(
     logger.info("Generated card: %s", card)
 
     if not card:
-        logger.warning("Card generation failed for word '%s'", word)
+        logger.warning("Card is None. Likely due to API error.")
         await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова позже."
+            "\u26A0\uFE0F Не удалось создать карточку. Возможно, превышен лимит OpenAI API."
         )
         return
 
-    if image_path:
+    if card and image_path:
         img_field = next(
             (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
             None,
@@ -216,7 +216,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             )
             return
 
-        if img_path_saved:
+        if new_card and img_path_saved:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
                 None,
