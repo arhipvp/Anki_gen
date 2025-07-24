@@ -8,9 +8,25 @@ from dotenv import load_dotenv
 
 from anki_client import get_model_fields
 
+PROMPTS_FILE = os.getenv("PROMPTS_FILE", "prompts.json")
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+def _load_prompts() -> Dict[str, Dict[str, str]]:
+    """Load prompt templates from ``PROMPTS_FILE``."""
+    try:
+        with open(PROMPTS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        logger.warning("Prompts file %s not found, using defaults", PROMPTS_FILE)
+        return {}
+    except Exception as exc:
+        logger.error("Failed to read prompts file %s: %s", PROMPTS_FILE, exc)
+        return {}
+
+PROMPTS = _load_prompts()
 
 MODEL_FIELDS: List[str] = get_model_fields()
 LLM_FIELDS: List[str] = ["FrontText", "BackText"]
@@ -40,14 +56,20 @@ DEFAULT_SYSTEM_PROMPT_RU = (
     "Отвечай строго в JSON со следующими ключами: {fields}."
 )
 
-PROMPT_TEMPLATE_DE = os.getenv("PROMPT_TEMPLATE_DE", DEFAULT_PROMPT_TEMPLATE_DE)
-PROMPT_TEMPLATE_RU = os.getenv("PROMPT_TEMPLATE_RU", DEFAULT_PROMPT_TEMPLATE_RU)
+PROMPT_TEMPLATE_DE = PROMPTS.get("de", {}).get(
+    "prompt_template",
+    DEFAULT_PROMPT_TEMPLATE_DE,
+)
+PROMPT_TEMPLATE_RU = PROMPTS.get("ru", {}).get(
+    "prompt_template",
+    DEFAULT_PROMPT_TEMPLATE_RU,
+)
 
-SYSTEM_PROMPT_DE = os.getenv(
-    "SYSTEM_PROMPT_DE", DEFAULT_SYSTEM_PROMPT_DE
+SYSTEM_PROMPT_DE = (
+    PROMPTS.get("de", {}).get("system_prompt", DEFAULT_SYSTEM_PROMPT_DE)
 ).format(fields=LLM_FIELDS_CSV)
-SYSTEM_PROMPT_RU = os.getenv(
-    "SYSTEM_PROMPT_RU", DEFAULT_SYSTEM_PROMPT_RU
+SYSTEM_PROMPT_RU = (
+    PROMPTS.get("ru", {}).get("system_prompt", DEFAULT_SYSTEM_PROMPT_RU)
 ).format(fields=LLM_FIELDS_CSV)
 
 
