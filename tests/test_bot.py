@@ -1,0 +1,52 @@
+import asyncio
+import types
+import pytest
+
+import bot
+from generator import RateLimitException
+
+class DummyMessage:
+    def __init__(self):
+        self.sent = []
+        self.text = ""
+        self.caption = ""
+        self.photo = None
+
+    async def reply_text(self, text, reply_markup=None):
+        self.sent.append(text)
+
+class DummyUpdate:
+    def __init__(self):
+        self.message = DummyMessage()
+
+class DummyContext:
+    def __init__(self):
+        self.user_data = {}
+
+@pytest.mark.asyncio
+async def test_process_word_rate_limit(monkeypatch):
+    def fake_generate_card(word, lang):
+        raise RateLimitException("limit")
+    monkeypatch.setattr(bot, "generate_card", fake_generate_card)
+
+    update = DummyUpdate()
+    context = DummyContext()
+
+    await bot.process_word("test", update, context)
+
+    assert any("лимит" in m for m in update.message.sent)
+    assert "generated_card" not in context.user_data
+
+@pytest.mark.asyncio
+async def test_process_word_card_none(monkeypatch):
+    def fake_generate_card(word, lang):
+        return None
+    monkeypatch.setattr(bot, "generate_card", fake_generate_card)
+
+    update = DummyUpdate()
+    context = DummyContext()
+
+    await bot.process_word("test", update, context, image_path="img.jpg")
+
+    assert any("Не удалось" in m for m in update.message.sent)
+    assert "generated_card" not in context.user_data
