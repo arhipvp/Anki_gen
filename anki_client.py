@@ -58,6 +58,8 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         "fields": fields,
     }
 
+    logger.info("Sending note to Anki: %s", note)
+
     payload = {"action": "addNote", "version": 6, "params": {"note": note}}
 
     try:

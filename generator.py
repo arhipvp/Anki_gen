@@ -59,7 +59,8 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
     user_prompt = (
         prompt_template.format(word=word.strip())
-        + f" Верни JSON с полями: {FIELDS_CSV}"
+        + f" Верни плоский JSON с полями: {FIELDS_CSV}, где значения — строки. "
+        "Не используй вложенные объекты."
     )
     logger.info("Final prompt: %s", user_prompt)
 
@@ -76,8 +77,30 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         parsed = json.loads(content)
         logger.info("Parsed JSON from LLM: %s", parsed)
         for field in MODEL_FIELDS:
-            if not parsed.get(field):
+            value = parsed.get(field)
+            if value is None:
                 raise ValueError(f"Field '{field}' missing or empty")
+            if isinstance(value, dict):
+                extracted = value.get("definition") or value.get("example")
+                if extracted:
+                    parsed[field] = extracted
+                    logger.warning(
+                        "Extracted '%s' from nested dict for field '%s'", extracted, field
+                    )
+                else:
+                    logger.warning(
+                        "\u274C Формат ответа от ИИ некорректен. Проверь промт или шаблон."
+                    )
+                    return None
+            if not isinstance(parsed.get(field), str):
+                try:
+                    parsed[field] = str(parsed[field])
+                except Exception as conv_exc:
+                    logger.error(
+                        "Failed to convert field '%s' to str: %s", field, conv_exc
+                    )
+                    return None
+        logger.info("Final card JSON: %s", parsed)
         return parsed
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
