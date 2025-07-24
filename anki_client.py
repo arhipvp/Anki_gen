@@ -94,8 +94,29 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
                 data.get("error"),
             )
             return False
+        sync_anki()
         return True
     except Exception as exc:
         logger.error("Failed to add note to Anki: %s", exc)
+        return False
+
+
+def sync_anki() -> bool:
+    """Synchronize Anki decks via AnkiConnect."""
+    if not anki_available:
+        logger.warning("AnkiConnect is not available. Skipping sync")
+        return False
+    payload = {"action": "sync", "version": 6}
+    try:
+        response = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        response.raise_for_status()
+        data = response.json()
+        if data.get("error"):
+            logger.error("AnkiConnect sync error: %s", data.get("error"))
+            return False
+        logger.info("Anki synchronized successfully")
+        return True
+    except Exception as exc:
+        logger.error("Failed to sync Anki: %s", exc)
         return False
 
