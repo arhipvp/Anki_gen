@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.env
+
+# VSCode/IDE
+.vscode/
+.idea/
+
+# Byte-compiled / optimized / DLL files
+*.so
+*.dll
+*.dylib
+
+# MacOS
+.DS_Store
+
+# Docker
+*.tar
+*.log
+
+# Audio files (если временно сохраняются)
+*.mp3
+*.ogg
+
+# Pip
+pip-wheel-metadata/
