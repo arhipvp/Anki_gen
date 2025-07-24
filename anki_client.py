@@ -26,6 +26,7 @@ def check_anki_connect() -> bool:
         resp = requests.post(ANKI_CONNECT_URL, json=payload, timeout=3)
         resp.raise_for_status()
         anki_available = True
+        refresh_model_fields()
         return True
     except (req_exc.ConnectionError, req_exc.Timeout) as exc:
         logger.error("Cannot connect to AnkiConnect: %s", exc)
@@ -61,6 +62,15 @@ def _fetch_model_fields() -> List[str]:
 
 
 MODEL_FIELDS = _fetch_model_fields() or ["Front", "Back"]
+
+
+def refresh_model_fields() -> List[str]:
+    """Refresh cached field names from AnkiConnect if available."""
+    global MODEL_FIELDS
+    fields = _fetch_model_fields()
+    if fields:
+        MODEL_FIELDS = fields
+    return MODEL_FIELDS
 
 
 def get_model_fields() -> List[str]:
