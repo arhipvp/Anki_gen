@@ -35,15 +35,17 @@ PROMPT_TEMPLATE_RU = os.getenv(
     'Сгенерируй перевод, определение и пример использования слова "{word}".'
 )
 
-SYSTEM_PROMPT_DE = (
+SYSTEM_PROMPT_DE = os.getenv(
+    "SYSTEM_PROMPT_DE",
     "Ты помогаешь создавать простые карточки ANKI. "
-    f"Отвечай строго в JSON со следующими ключами: {LLM_FIELDS_CSV}."
-)
+    "Отвечай строго в JSON со следующими ключами: {fields}.",
+).format(fields=LLM_FIELDS_CSV)
 
-SYSTEM_PROMPT_RU = (
+SYSTEM_PROMPT_RU = os.getenv(
+    "SYSTEM_PROMPT_RU",
     "Ты помогаешь изучать русские слова. "
-    f"Отвечай строго в JSON со следующими ключами: {LLM_FIELDS_CSV}."
-)
+    "Отвечай строго в JSON со следующими ключами: {fields}.",
+).format(fields=LLM_FIELDS_CSV)
 
 
 def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
