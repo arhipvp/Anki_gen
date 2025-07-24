@@ -13,7 +13,7 @@ from telegram.ext import (
     filters,
 )
 
-from generator import generate_card
+from generator import generate_card, RateLimitException
 import anki_client
 from anki_client import add_note_to_anki, check_anki_connect
 from image_generator import generate_image
@@ -67,8 +67,22 @@ async def process_word(
     elif re.search(r"[a-zA-Z]", word) and "de" in LANGS:
         lang = "de"
 
-    card = generate_card(word, lang)
+    try:
+        card = generate_card(word, lang)
+    except RateLimitException as exc:
+        logger.error("Rate limit hit: %s", exc)
+        await update.message.reply_text(
+            "\u26A0\uFE0F Превышен лимит запросов к модели. Попробуйте позднее."
+        )
+        return
     logger.info("Generated card: %s", card)
+
+    if not card:
+        logger.warning("Card generation failed for word '%s'", word)
+        await update.message.reply_text(
+            "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова позже."
+        )
+        return
 
     if image_path:
         img_field = next(
@@ -188,8 +202,21 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if not word:
             await query.edit_message_text("\u26A0\uFE0F Предыдущее слово не найдено")
             return
-        new_card = generate_card(word, lang)
-        if img_path_saved and new_card:
+        try:
+            new_card = generate_card(word, lang)
+        except RateLimitException as exc:
+            logger.error("Rate limit hit on regen: %s", exc)
+            await query.edit_message_text(
+                "\u26A0\uFE0F Превышен лимит запросов к модели. Попробуйте позднее."
+            )
+            return
+        if not new_card:
+            await query.edit_message_text(
+                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова."
+            )
+            return
+
+        if img_path_saved:
             img_field = next(
                 (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
                 None,
@@ -200,7 +227,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             else:
                 logger.warning("No image field found in model to store user photo")
             logger.info("User image supplied. Skipping AI image generation")
-        elif ENABLE_IMAGES and new_card:
+        elif ENABLE_IMAGES:
             prompt_parts = [word]
             for val in new_card.values():
                 if isinstance(val, str) and val.strip():
@@ -221,11 +248,6 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
                     logger.warning("No image field found in model")
             else:
                 logger.warning("Image generation failed, proceeding without it")
-        if not new_card:
-            await query.edit_message_text(
-                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова."
-            )
-            return
         context.user_data["generated_card"] = new_card
         if img_path_saved:
             context.user_data["image_path"] = img_path_saved
