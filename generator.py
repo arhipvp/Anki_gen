@@ -38,9 +38,11 @@ def _load_prompts() -> Dict[str, Dict[str, str]]:
 PROMPTS = _load_prompts()
 
 MODEL_FIELDS: List[str] = get_model_fields()
-LLM_FIELDS: List[str] = ["FrontText", "BackText"]
+LLM_FIELDS: List[str] = ["FrontText", "BackText", "GrammarTable"]
 LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
 FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
+if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
+    FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
@@ -76,6 +78,8 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     if fresh_fields:
         MODEL_FIELDS = fresh_fields
         FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
+        if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
+            FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
     prompt_template = _get_prompt(lang, "prompt_template")
     system_prompt = _get_prompt(lang, "system_prompt")
 
@@ -252,6 +256,8 @@ def generate_translation_card(
     if fresh_fields:
         MODEL_FIELDS = fresh_fields
         FIELD_MAPPING = dict(zip(LLM_FIELDS, MODEL_FIELDS))
+        if "GrammarTable" not in FIELD_MAPPING and MODEL_FIELDS:
+            FIELD_MAPPING["GrammarTable"] = MODEL_FIELDS[-1]
 
     translation = translate_text(text, source_lang, target_lang)
     if translation is None:
