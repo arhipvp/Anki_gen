@@ -15,7 +15,12 @@ from telegram.ext import (
 
 from generator import generate_card, generate_image_prompt, RateLimitException
 import anki_client
-from anki_client import add_note_to_anki, check_anki_connect, refresh_model_fields, store_media_file
+from anki_client import (
+    add_note_to_anki,
+    check_anki_connect,
+    refresh_model_fields,
+    store_media_file,
+)
 from image_generator import generate_image
 
 load_dotenv()
@@ -198,15 +203,63 @@ async def process_word(
         [
             InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
             InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+        ],
+        [
+            InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
             InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
-        ]
+        ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     await send_card_message(update.message, card, reply_markup, context.user_data.get("image_path"))
 
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    word = update.message.text or ""
+    text = update.message.text or ""
+    if context.user_data.get("awaiting_image_prompt"):
+        context.user_data.pop("awaiting_image_prompt", None)
+        if not ENABLE_IMAGES:
+            await update.message.reply_text("\u26A0\uFE0F Генерация изображений отключена")
+            return
+        prompt = text.strip()
+        if not prompt:
+            await update.message.reply_text("Опиши картинку текстом")
+            return
+        img_path = generate_image(prompt)
+        if not img_path:
+            await update.message.reply_text("\u26A0\uFE0F Не удалось создать изображение")
+            return
+        card = context.user_data.get("generated_card")
+        if not card:
+            await update.message.reply_text("Сначала сгенерируй карточку")
+            return
+        img_field = next((f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")), None)
+        if img_field:
+            card[img_field] = img_path
+        else:
+            if os.path.isfile(img_path):
+                store_media_file(img_path)
+                img_tag = f"<img src=\"{os.path.basename(img_path)}\" />"
+            else:
+                img_tag = f"<img src=\"{img_path}\" />"
+            back_field = next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+            card[back_field] = card.get(back_field, "") + "\n" + img_tag
+        context.user_data["generated_card"] = card
+        context.user_data["image_path"] = img_path
+        keyboard = [
+            [
+                InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
+                InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+            ],
+            [
+                InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
+                InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
+            ],
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await send_card_message(update.message, card, reply_markup, img_path)
+        return
+
+    word = text
     await process_word(word, update, context)
 
 
@@ -304,12 +357,19 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             [
                 InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
                 InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+            ],
+            [
+                InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
                 InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         await send_card_message(query.message, new_card, reply_markup, context.user_data.get("image_path"))
         await query.delete_message()
+
+    elif action == "prompt":
+        context.user_data["awaiting_image_prompt"] = True
+        await _edit_message(query, "Опиши картинку одним предложением")
 
     else:
         await _edit_message(query, "\u274C Отменено")
