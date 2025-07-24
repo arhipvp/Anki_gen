@@ -39,6 +39,7 @@ env
 Редактировать
 TELEGRAM_BOT_TOKEN=твой_токен
 OPENROUTER_API_KEY=твой_ключ
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 Запусти Telegram-бота:
