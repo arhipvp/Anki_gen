@@ -1,0 +1,4 @@
+python-telegram-bot==20.6
+openai==0.28.0
+gtts==2.5.1
+python-dotenv==1.0.1
