@@ -78,6 +78,10 @@ async def process_word(
         if img_field:
             card[img_field] = image_path
             logger.info("Added user image to card field '%s'", img_field)
+        else:
+            logger.warning("No image field found in model to store user photo")
+        # Skip AI image generation if user already provided a picture
+        logger.info("User image supplied. Skipping AI image generation")
     elif ENABLE_IMAGES and card:
         prompt_parts = [word]
         for val in card.values():
@@ -192,6 +196,10 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             )
             if img_field:
                 new_card[img_field] = img_path_saved
+                logger.info("Using user provided image for regen")
+            else:
+                logger.warning("No image field found in model to store user photo")
+            logger.info("User image supplied. Skipping AI image generation")
         elif ENABLE_IMAGES and new_card:
             prompt_parts = [word]
             for val in new_card.values():
