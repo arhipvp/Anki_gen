@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import re
 from typing import Dict, Optional
 
 import openai
@@ -27,10 +26,9 @@ SYSTEM_PROMPT = (
 )
 
 
-def generate_card(word: str) -> Optional[Dict[str, str]]:
+def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     """Generate a card using OpenRouter and return it as a dict."""
 
-    lang = "ru" if re.search(r"[а-яА-Я]", word) else "de"
     user_prompt = CARD_PROMPT_TEMPLATE.format(word=word.strip(), lang=lang)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

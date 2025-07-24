@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
@@ -11,10 +12,11 @@ from telegram.ext import (
 )
 
 from generator import generate_card
-from anki_client import add_note
+from anki_client import add_note_to_anki
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,11 +31,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     word = update.message.text.strip()
     logger.info("Received word: %s", word)
-    card = generate_card(word)
-    if add_note(card):
-        logger.info("Card added to Anki")
-    else:
-        logger.warning("Failed to add card to Anki")
+
+    lang = LANGS[0]
+    if re.search(r"[а-яА-Я]", word) and "ru" in LANGS:
+        lang = "ru"
+    elif re.search(r"[a-zA-Z]", word) and "de" in LANGS:
+        lang = "de"
+
+    card = generate_card(word, lang)
     message = (
         f"\U0001F4D8 Слово: {card.get('word', word)}\n"
         f"\U0001F3F7️ Перевод: {card.get('translation', '')}\n"
@@ -42,6 +47,11 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"\U0001F5E3️ Язык: {card.get('lang', '')}"
     )
     await update.message.reply_text(message)
+    if add_note_to_anki(card):
+        await update.message.reply_text("\u2705 Карточка добавлена в Anki")
+    else:
+        logger.warning("Failed to add card to Anki")
+        await update.message.reply_text("\u26A0\uFE0F Не удалось добавить карточку в Anki")
 
 
 def main() -> None:
