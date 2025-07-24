@@ -13,7 +13,7 @@ from telegram.ext import (
     filters,
 )
 
-from generator import generate_card, RateLimitException
+from generator import generate_card, generate_image_prompt, RateLimitException
 import anki_client
 from anki_client import add_note_to_anki, check_anki_connect
 from image_generator import generate_image
@@ -99,12 +99,7 @@ async def process_word(
         # Skip AI image generation if user already provided a picture
         logger.info("User image supplied. Skipping AI image generation")
     elif ENABLE_IMAGES and card:
-        prompt_parts = [word]
-        for val in card.values():
-            if isinstance(val, str) and val.strip():
-                prompt_parts.append(val.split(".")[0])
-                break
-        img_prompt = " ".join(prompt_parts)
+        img_prompt = generate_image_prompt(word, lang)
         img_path = generate_image(img_prompt)
         if img_path:
             img_field = next(
@@ -229,12 +224,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 logger.warning("No image field found in model to store user photo")
             logger.info("User image supplied. Skipping AI image generation")
         elif ENABLE_IMAGES and new_card:
-            prompt_parts = [word]
-            for val in new_card.values():
-                if isinstance(val, str) and val.strip():
-                    prompt_parts.append(val.split(".")[0])
-                    break
-            img_prompt = " ".join(prompt_parts)
+            img_prompt = generate_image_prompt(word, lang)
             img_path = generate_image(img_prompt)
             if img_path:
                 img_field = next(

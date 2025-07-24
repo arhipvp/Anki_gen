@@ -2,6 +2,7 @@ import os
 import json
 import logging
 from typing import Dict, Optional, List
+import re
 
 import openai
 from openai.error import RateLimitError
@@ -45,6 +46,15 @@ logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+
+IMAGE_PROMPT_SYSTEM = os.getenv(
+    "IMAGE_PROMPT_SYSTEM",
+    "You generate short English prompts for AI image generation.",
+)
+IMAGE_PROMPT_TEMPLATE = os.getenv(
+    "IMAGE_PROMPT_TEMPLATE",
+    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only.",
+)
 
 # Helper to access prompts from the loaded JSON
 def _get_prompt(lang: str, key: str) -> Optional[str]:
@@ -187,4 +197,34 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     except Exception as e:
         logger.error("Failed to generate or parse card: %s", e)
         return None
+
+
+def generate_image_prompt(word: str, lang: str) -> str:
+    """Generate an English prompt for image creation.
+
+    If the LLM fails to return a prompt, the original ``word`` is returned.
+    """
+
+    if not word:
+        return word
+
+    user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip(), lang=lang)
+    messages = [
+        {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    try:
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=messages,
+        )
+        prompt = response.choices[0].message.content.strip()
+        if not prompt:
+            return word
+        logger.info("Image prompt generated: %s", prompt)
+        return prompt
+    except Exception as exc:
+        logger.error("Failed to generate image prompt: %s", exc)
+        return word
 
