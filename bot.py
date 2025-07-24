@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+from pathlib import Path
 from dotenv import load_dotenv
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -50,9 +51,15 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(ANKI_INSTRUCTION)
 
 
-async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    word = update.message.text.strip()
-    logger.info("Received word: %s", word)
+async def process_word(
+    word: str,
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    image_path: str | None = None,
+) -> None:
+    """Generate a card for ``word`` and show action buttons."""
+    word = word.strip()
+    logger.info("Processing word: %s", word)
 
     lang = LANGS[0]
     if re.search(r"[а-яА-Я]", word) and "ru" in LANGS:
@@ -63,7 +70,15 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     card = generate_card(word, lang)
     logger.info("Generated card: %s", card)
 
-    if ENABLE_IMAGES and card:
+    if image_path:
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+            None,
+        )
+        if img_field:
+            card[img_field] = image_path
+            logger.info("Added user image to card field '%s'", img_field)
+    elif ENABLE_IMAGES and card:
         prompt_parts = [word]
         for val in card.values():
             if isinstance(val, str) and val.strip():
@@ -102,6 +117,10 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     context.user_data["generated_card"] = card
     context.user_data["word"] = word
     context.user_data["lang"] = lang
+    if image_path:
+        context.user_data["image_path"] = image_path
+    else:
+        context.user_data.pop("image_path", None)
 
     message = "\n".join(card.get(f, "") for f in MODEL_FIELDS)
     keyboard = [
@@ -113,6 +132,30 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     await update.message.reply_text(message, reply_markup=reply_markup)
+
+
+async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    word = update.message.text or ""
+    await process_word(word, update, context)
+
+
+async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle a photo with a caption used as the word."""
+    if not update.message.photo:
+        return
+    word = update.message.caption or ""
+    if not word.strip():
+        await update.message.reply_text("Добавь подпись к фото со словом")
+        return
+
+    photo = update.message.photo[-1]
+    tg_file = await photo.get_file()
+    images_dir = Path("images")
+    images_dir.mkdir(exist_ok=True)
+    file_path = images_dir / f"tg_{tg_file.file_unique_id}.jpg"
+    await tg_file.download_to_drive(str(file_path))
+    logger.info("Photo saved to %s", file_path)
+    await process_word(word, update, context, image_path=str(file_path))
 
 
 async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -132,15 +175,24 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "\u26A0\uFE0F Не удалось добавить карточку в Anki"
             )
         context.user_data.pop("generated_card", None)
+        context.user_data.pop("image_path", None)
 
     elif action == "regen":
         word = context.user_data.get("word")
         lang = context.user_data.get("lang", LANGS[0])
+        img_path_saved = context.user_data.get("image_path")
         if not word:
             await query.edit_message_text("\u26A0\uFE0F Предыдущее слово не найдено")
             return
         new_card = generate_card(word, lang)
-        if ENABLE_IMAGES and new_card:
+        if img_path_saved and new_card:
+            img_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            if img_field:
+                new_card[img_field] = img_path_saved
+        elif ENABLE_IMAGES and new_card:
             prompt_parts = [word]
             for val in new_card.values():
                 if isinstance(val, str) and val.strip():
@@ -156,6 +208,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 if img_field:
                     new_card[img_field] = img_path
                     logger.info("Image added to card field '%s'", img_field)
+                    context.user_data["image_path"] = img_path
                 else:
                     logger.warning("No image field found in model")
             else:
@@ -166,6 +219,8 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             )
             return
         context.user_data["generated_card"] = new_card
+        if img_path_saved:
+            context.user_data["image_path"] = img_path_saved
         message = "\n".join(new_card.get(f, "") for f in MODEL_FIELDS)
         keyboard = [
             [
@@ -180,6 +235,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
     else:
         await query.edit_message_text("\u274C Отменено")
         context.user_data.pop("generated_card", None)
+        context.user_data.pop("image_path", None)
 
 
 def main() -> None:
@@ -189,6 +245,7 @@ def main() -> None:
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
+    application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
     application.add_handler(CallbackQueryHandler(handle_card_action))
     application.run_polling()
