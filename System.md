@@ -7,9 +7,9 @@
 ```text
 [Пользователь (Telegram)]
     ↓ слово
-[Telegram Bot (bot.py)]
+[Telegram Bot (bot/)]
     ↓
-[Card Generator (generator.py)]
+[Card Generator (generator/)]
     ↓
 [OpenRouter API (LLM)]
     ↓ JSON
