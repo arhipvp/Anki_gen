@@ -8,7 +8,7 @@ Telegram-бот, который по одному слову (на русско�
 2. Бот генерирует карточку через LLM (GPT)
 3. Бот отправляет красиво отформатированный текст пользователю
 4. Бот отправляет карточку в локальный Anki (через AnkiConnect)
-5. При желании добавляет картинку через Pollinations. Если сервис недоступен, пробует Lexica и GenAPI
+5. При желании добавляет картинку через GenAPI
 6. Если картинку создать не получилось, бот предложит сохранить карточку без неё и сообщит причину
 7. Можно отправить фото с подписью. Эта картинка будет добавлена в карточку
 8. Кнопка "Описать картинку" позволяет задать свой промт и получить новое изображение
@@ -45,8 +45,6 @@ TELEGRAM_BOT_TOKEN=твой_токен
 OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=gpt-3.5-turbo
-IMAGE_API_URL=https://image.pollinations.ai/prompt/
-LEXICA_SEARCH_URL=https://lexica.art/api/v1/search?q=
 GENAPI_URL=https://gen-api.ru/model/sdxl-lightning/api
 GENAPI_API_KEY=твой_api_key_here
 GENAPI_WIDTH=480
@@ -90,7 +88,6 @@ anki_gen/
 │   └── prompts.py
 ├── anki_client.py       # отправка карточек в Anki
 ├── image_generator.py   # создание изображений
-├── lexica_image_search.py
 ├── prompts.json         # набор промптов
 ├── requirements.txt     # зависимости
 └── tests/               # автотесты
