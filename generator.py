@@ -73,6 +73,18 @@ def _get_prompt(lang: str, key: str) -> Optional[str]:
         value = value.format(fields=LLM_FIELDS_CSV)
     return value
 
+
+def detect_prompt_key(fields: List[str]) -> str:
+    """Return the prompt key based on Anki model fields."""
+    if "artikel_d" in fields and "plural_d" in fields:
+        key = "prompt_noun_card"
+    elif "base_d" in fields and "base_e" in fields:
+        key = "prompt_basic_translation"
+    else:
+        key = "prompt_json_fallback"
+    logger.info("Detected prompt key: %s", key)
+    return key
+
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
@@ -95,10 +107,14 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         MODEL_FIELDS = fresh_fields
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    prompt_template = _get_prompt(lang, "prompt_template")
+    prompt_key = detect_prompt_key(MODEL_FIELDS)
+    prompt_template = _get_prompt(lang, prompt_key)
+    if not prompt_template:
+        logger.error("Prompt key '%s' not found for language '%s'", prompt_key, lang)
+        return None
     system_prompt = _get_prompt(lang, "system_prompt")
 
-    if not prompt_template or not system_prompt:
+    if not system_prompt:
         logger.error("Prompts for language '%s' not found", lang)
         return None
 
