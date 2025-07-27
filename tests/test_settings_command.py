@@ -54,6 +54,7 @@ class DummyQuery:
 class PM:
     def __init__(self):
         self.saved = None
+        self.deleted = None
 
     def list_langs(self):
         return {"ru": ["prompt_noun_card"]}
@@ -63,6 +64,9 @@ class PM:
 
     def set(self, lang, key, text):
         self.saved = (lang, key, text)
+
+    def delete(self, lang, key):
+        self.deleted = (lang, key)
 
 
 @pytest.mark.asyncio
@@ -89,3 +93,18 @@ async def test_settings_show_prompt(monkeypatch):
     await bot.handle_settings_callback(upd, ctx)
     assert query.text_edited
     assert query.message.text == "ru-prompt_noun_card"
+
+
+@pytest.mark.asyncio
+async def test_settings_delete_prompt(monkeypatch):
+    pm = PM()
+    monkeypatch.setattr(bot, "PROMPT_MANAGER", pm)
+    monkeypatch.setattr(bot, "ADMIN_IDS", {1})
+    ctx = DummyContext()
+    query = DummyQuery("delete|ru|prompt_noun_card")
+    upd = types.SimpleNamespace(
+        callback_query=query, effective_user=types.SimpleNamespace(id=1)
+    )
+    await bot.handle_settings_callback(upd, ctx)
+    assert query.text_edited
+    assert pm.deleted == ("ru", "prompt_noun_card")
