@@ -54,6 +54,13 @@ def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
     return mapping
 
 
+def _postprocess_grammar(value: str) -> str:
+    """Convert plain-text grammar info into HTML."""
+    if "<table" not in value.lower():
+        value = "<div class='gramm'>" + value.replace("\n", "<br>") + "</div>"
+    return value
+
+
 FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
@@ -168,7 +175,12 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             elif isinstance(value, dict):
                 value = next(iter(value.values()), "")
 
-            mapped[anki_key] = str(value)
+            value = str(value)
+            if anki_key == "GrammarTable":
+                value = _postprocess_grammar(value)
+                logger.debug("Final GrammarTable: %s", value[:150])
+
+            mapped[anki_key] = value
 
         logger.info(
             "✅ Valid card generated:\n%s",
