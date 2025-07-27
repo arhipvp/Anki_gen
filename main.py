@@ -4,14 +4,15 @@ import psutil
 import platform
 import logging
 import asyncio
+import argparse
 from pathlib import Path
 from bot import run_bot, init as bot_init
 from prompt_manager import PromptManager
 
 
-def setup_logging() -> None:
+def setup_logging(debug: bool = False) -> None:
     """Configure root logging handlers."""
-    log_level = os.getenv("LOG_LEVEL", "DEBUG").upper()
+    log_level = "DEBUG" if debug else os.getenv("LOG_LEVEL", "DEBUG").upper()
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -68,7 +69,11 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    setup_logging()
+    parser = argparse.ArgumentParser(description="Run Telegram Anki bot")
+    parser.add_argument("--debug", action="store_true", help="Enable debug logging")
+    args = parser.parse_args()
+
+    setup_logging(debug=args.debug)
     start_anki_if_needed()
     import nest_asyncio
 
