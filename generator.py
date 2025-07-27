@@ -3,6 +3,7 @@ import json
 import logging
 import re
 from typing import Dict, Optional, List
+from pathlib import Path
 
 import openai
 from openai.error import RateLimitError
@@ -151,12 +152,24 @@ REQUIRED_KEYS = [
 
 def validate_prompts(langs: List[str]) -> bool:
     """Проверка, что у каждого `lang` есть все `REQUIRED_KEYS`."""
-    if PROMPT_MANAGER is None:
-        return False
+    manager = PROMPT_MANAGER
+    if manager is None:
+        path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+        if path.exists():
+            manager = PromptManager(path)
+        else:
+            return False
     for lang in langs:
         for key in REQUIRED_KEYS:
-            if PROMPT_MANAGER.get(lang, key) is None:
-                return False
+            if manager.get(lang, key) is None:
+                # try reload from default prompts if current manager lacks data
+                path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+                if path.exists():
+                    manager = PromptManager(path)
+                    if manager.get(lang, key) is None:
+                        return False
+                else:
+                    return False
     return True
 
 
