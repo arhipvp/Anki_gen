@@ -760,7 +760,7 @@ async def prompt_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 # ────────────────────────────── #
 
 
-def main() -> None:
+async def run_bot() -> None:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
 
@@ -768,13 +768,6 @@ def main() -> None:
     check_anki_connect()
     global MODEL_FIELDS
     MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
-
-    # Ensure an event loop is available for Application.run_polling().
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
 
     application = ApplicationBuilder().token(TOKEN).build()
 
@@ -788,7 +781,7 @@ def main() -> None:
         BotCommand("prompt_menu", "Меню промптов"),
         BotCommand("reload_prompts", "Перезагрузить промпты"),
     ]
-    asyncio.run(application.bot.set_my_commands(commands))
+    await application.bot.set_my_commands(commands)
 
     # asyncio.run() closes the event loop, so recreate one for run_polling
     try:
@@ -839,8 +832,8 @@ def main() -> None:
         CallbackQueryHandler(handle_prompt_menu_callback, pattern="^menu")
     )
 
-    application.run_polling()
+    await application.run_polling()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(run_bot())

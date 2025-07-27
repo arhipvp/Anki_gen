@@ -226,9 +226,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    logger.info(
-        "Starting card generation for word '%s' in lang '%s'", word, lang
-    )
+    logger.info('Generating card for word "%s"', word)
 
     prompt_key = detect_prompt_key(MODEL_FIELDS)
     logger.info("Detected prompt key: %s", prompt_key)
@@ -248,22 +246,23 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
-    logger.debug("System prompt: %s", system_prompt)
+    logger.info("System prompt: %s", system_prompt)
     logger.debug("User prompt: %s", user_prompt)
     logger.debug("Messages: %s", messages)
+    logger.info("Sending prompt to LLM: %s", user_prompt)
 
     try:
         REQUEST_COUNT += 1
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         content = response.choices[0].message.content.strip()
-        logger.debug("Raw LLM response: %s", content)
+        logger.info("Raw LLM response: %s", content)
 
         # убрать ``` и ```json
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
 
         parsed = json.loads(content)
-        logger.info("Parsed JSON from LLM: %s", parsed)
+        logger.info("Parsed card JSON: %s", parsed)
 
         mapped: Dict[str, str] = {}
         for llm_key, anki_key in FIELD_MAPPING.items():

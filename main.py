@@ -3,8 +3,9 @@ import subprocess
 import psutil
 import platform
 import logging
+import asyncio
 from pathlib import Path
-from bot import main as run_bot, init as bot_init
+from bot import run_bot, init as bot_init
 from prompt_manager import PromptManager
 
 
@@ -64,4 +65,4 @@ if __name__ == "__main__":
     prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
     pm = PromptManager(prompts_path)
     bot_init(pm)
-    run_bot()
+    asyncio.run(run_bot())
