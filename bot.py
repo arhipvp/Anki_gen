@@ -790,6 +790,13 @@ def main() -> None:
     ]
     asyncio.run(application.bot.set_my_commands(commands))
 
+    # asyncio.run() closes the event loop, so recreate one for run_polling
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
     # Базовые команды
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
