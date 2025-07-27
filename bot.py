@@ -252,10 +252,12 @@ async def send_card_message(
         try:
             if os.path.isfile(img_path):
                 with open(img_path, "rb") as photo:
+                    logger.debug("Sending local image %s", img_path)
                     await target.reply_photo(
                         photo=photo, caption=message, reply_markup=reply_markup
                     )
             else:
+                logger.debug("Sending image URL %s", img_path)
                 await target.reply_photo(
                     photo=img_path, caption=message, reply_markup=reply_markup
                 )
@@ -339,8 +341,11 @@ async def process_word(
         logger.info("User image supplied. Skipping AI image generation")
         context.user_data.pop("img_error", None)
     elif ENABLE_IMAGES and card:
+        logger.info("Requesting AI image for '%s' (%s)", word, lang)
         img_prompt = generate_image_prompt(word, lang)
+        logger.debug("Image prompt: %s", img_prompt)
         img_result = generate_image(img_prompt)
+        logger.debug("Image generation result: %s", img_result)
         img_path = img_result.path
         if img_path:
             img_field = next(
@@ -349,7 +354,7 @@ async def process_word(
             )
             if img_field:
                 card[img_field] = img_path
-                logger.info("Image added to card field '%s'", img_field)
+                logger.info("Image added to card field '%s': %s", img_field, img_path)
                 context.user_data.pop("img_error", None)
             else:
                 logger.warning("No image field found in model")
@@ -365,6 +370,8 @@ async def process_word(
                 card[back_field] = card.get(back_field, "") + "\n" + img_tag
         else:
             logger.warning("Image generation failed, proceeding without it")
+            if img_result.error:
+                logger.error("Image generation error: %s", img_result.error)
             context.user_data["img_error"] = img_result.error
 
     if not card:
@@ -597,8 +604,11 @@ async def handle_card_action(
             logger.info("User image supplied. Skipping AI image generation")
             context.user_data.pop("img_error", None)
         elif ENABLE_IMAGES and new_card:
+            logger.info("Regenerating image for '%s' (%s)", word, lang)
             img_prompt = generate_image_prompt(word, lang)
+            logger.debug("Image prompt: %s", img_prompt)
             img_result = generate_image(img_prompt)
+            logger.debug("Image generation result: %s", img_result)
             img_path = img_result.path
             if img_path:
                 img_field = next(
@@ -611,12 +621,14 @@ async def handle_card_action(
                 )
                 if img_field:
                     new_card[img_field] = img_path
-                    logger.info("Image added to card field '%s'", img_field)
+                    logger.info("Image added to card field '%s': %s", img_field, img_path)
                     context.user_data["image_path"] = img_path
                 else:
                     logger.warning("No image field found in model")
             else:
                 logger.warning("Image generation failed, proceeding without it")
+                if img_result.error:
+                    logger.error("Image generation error: %s", img_result.error)
                 context.user_data["img_error"] = img_result.error
         context.user_data["generated_card"] = new_card
         if img_path_saved:
