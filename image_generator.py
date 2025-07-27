@@ -92,16 +92,38 @@ def generate_with_genapi(prompt: str) -> ImageResult:
     }
 
     try:
+        logger.debug(
+            "Requesting GenAPI: %s payload=%s",
+            GENAPI_URL,
+            json.dumps(payload, ensure_ascii=False),
+        )
         resp = requests.post(GENAPI_URL, json=payload, headers=headers, timeout=30)
         resp.raise_for_status()
-        data = resp.json()
-        if not isinstance(data, list) or not data:
-            logger.error("GenAPI returned empty response")
-            return ImageResult(None, "Empty response")
+        logger.debug("GenAPI response status: %s", resp.status_code)
+        try:
+            data = resp.json()
+        except Exception:
+            logger.error("Failed to decode GenAPI JSON: %s", resp.text)
+            return ImageResult(None, "Invalid JSON")
 
-        image_url = data[0]
+        image_url = None
+        if isinstance(data, list) and data:
+            image_url = data[0]
+        elif isinstance(data, dict):
+            if isinstance(data.get("images"), list) and data["images"]:
+                image_url = data["images"][0]
+            elif isinstance(data.get("image"), str):
+                image_url = data["image"]
+            elif isinstance(data.get("url"), str):
+                image_url = data["url"]
+
+        if not image_url:
+            logger.error("Unexpected GenAPI response: %s", data)
+            return ImageResult(None, "No image URL")
+
         logger.info("GenAPI image URL: %s", image_url)
 
+        logger.debug("Downloading image from %s", image_url)
         img_resp = requests.get(image_url, timeout=60)
         img_resp.raise_for_status()
 
