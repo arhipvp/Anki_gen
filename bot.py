@@ -1,10 +1,11 @@
 import logging
 import os
 import re
+import asyncio
 from pathlib import Path
 from dotenv import load_dotenv
 from functools import wraps
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
@@ -94,18 +95,33 @@ async def _edit_message(
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    logger.info("/start command from %s", update.effective_user.id if update.effective_user else "unknown")
     await update.message.reply_text(
         "Отправь мне одно слово, и я сгенерирую карточку ANKI"
     )
 
 
 async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    logger.info("/check_anki command from %s", update.effective_user.id if update.effective_user else "unknown")
     if anki_client.check_anki_connect():
         global MODEL_FIELDS
         MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
         await update.message.reply_text("\u2705 Anki подключен")
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)
+
+
+async def menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show available bot commands."""
+    logger.info("/menu command from %s", update.effective_user.id if update.effective_user else "unknown")
+    commands = [
+        "/check_anki - проверить Anki",
+        "/prompts - список промптов",
+        "/settings - редактирование промптов",
+        "/prompt_menu - меню промптов",
+        "/reload_prompts - перечитать prompts.json",
+    ]
+    await update.message.reply_text("\n".join(commands))
 
 
 # ────────────────────────────── #
@@ -118,6 +134,7 @@ async def list_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not PROMPT_MANAGER:
         await update.message.reply_text("Prompt manager not initialized")
         return
+    logger.info("/prompts command from %s", update.effective_user.id if update.effective_user else "unknown")
     data = PROMPT_MANAGER.list_langs()
     lines = [f"{lang}: {', '.join(keys)}" for lang, keys in data.items()]
     await update.message.reply_text("\n".join(lines) if lines else "Нет промптов")
@@ -128,6 +145,7 @@ async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not PROMPT_MANAGER:
         await update.message.reply_text("Prompt manager not initialized")
         return
+    logger.info("/settings command from %s", update.effective_user.id if update.effective_user else "unknown")
     data = PROMPT_MANAGER.list_langs()
     buttons = []
     for lang, keys in data.items():
@@ -151,6 +169,7 @@ async def prompt_menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if not PROMPT_MANAGER:
         await update.message.reply_text("Prompt manager not initialized")
         return
+    logger.info("/prompt_menu command from %s", update.effective_user.id if update.effective_user else "unknown")
     langs = list(PROMPT_MANAGER.list_langs().keys())
     buttons = [[InlineKeyboardButton(lang, callback_data=f"menu|{lang}")] for lang in langs]
     markup = InlineKeyboardMarkup(buttons) if buttons else None
@@ -161,6 +180,7 @@ async def prompt_menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def get_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not PROMPT_MANAGER:
         return
+    logger.info("/prompt_get from %s", update.effective_user.id if update.effective_user else "unknown")
     try:
         lang, key = context.args[0], context.args[1]
     except Exception:
@@ -174,6 +194,7 @@ async def get_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def del_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not PROMPT_MANAGER:
         return
+    logger.info("/prompt_del from %s", update.effective_user.id if update.effective_user else "unknown")
     try:
         lang, key = context.args[0], context.args[1]
     except Exception:
@@ -193,6 +214,7 @@ async def reload_prompts_cmd(
     """
     if PROMPT_MANAGER:
         PROMPT_MANAGER._load()
+    logger.info("Prompts reloaded via command")
     generator_reload_prompts()
     await update.message.reply_text("\U0001f504 Prompts reloaded")
 
@@ -405,6 +427,7 @@ async def process_word(
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text or ""
+    logger.info("handle_word from %s: %s", update.effective_user.id if update.effective_user else "unknown", text)
     if context.user_data.get("awaiting_prompt_edit"):
         context.user_data.pop("awaiting_prompt_edit", None)
         lang = context.user_data.get("prompt_lang")
@@ -486,6 +509,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle a photo with a caption used as the word."""
+    logger.info("handle_photo from %s", update.effective_user.id if update.effective_user else "unknown")
     if not update.message.photo:
         return
     word = update.message.caption or ""
@@ -507,6 +531,11 @@ async def handle_card_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
+    logger.info(
+        "handle_card_action from %s: %s",
+        update.effective_user.id if update.effective_user else "unknown",
+        query.data,
+    )
     await query.answer()
     action = query.data
     card = context.user_data.get("generated_card")
@@ -630,6 +659,11 @@ async def handle_settings_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
+    logger.info(
+        "handle_settings_callback from %s: %s",
+        update.effective_user.id if update.effective_user else "unknown",
+        query.data,
+    )
     await query.answer()
     data = query.data.split("|")
     if len(data) < 3:
@@ -666,6 +700,11 @@ async def handle_prompt_menu_callback(
 ) -> None:
     """Handle language selection in /prompt_menu."""
     query = update.callback_query
+    logger.info(
+        "handle_prompt_menu_callback from %s: %s",
+        update.effective_user.id if update.effective_user else "unknown",
+        query.data,
+    )
     await query.answer()
     parts = query.data.split("|")
     if len(parts) < 2:
@@ -732,6 +771,18 @@ def main() -> None:
 
     application = ApplicationBuilder().token(TOKEN).build()
 
+    # Setup command menu for Telegram clients
+    commands = [
+        BotCommand("start", "Начать работу"),
+        BotCommand("menu", "Меню команд"),
+        BotCommand("check_anki", "Проверить Anki"),
+        BotCommand("prompts", "Список промптов"),
+        BotCommand("settings", "Настройки промптов"),
+        BotCommand("prompt_menu", "Меню промптов"),
+        BotCommand("reload_prompts", "Перезагрузить промпты"),
+    ]
+    asyncio.run(application.bot.set_my_commands(commands))
+
     # Базовые команды
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
@@ -752,6 +803,7 @@ def main() -> None:
     application.add_handler(CommandHandler("prompts", list_prompts))
     application.add_handler(CommandHandler("settings", settings_cmd))
     application.add_handler(CommandHandler("prompt_menu", prompt_menu_cmd))
+    application.add_handler(CommandHandler("menu", menu_cmd))
     application.add_handler(CommandHandler("prompt_get", get_prompt_cmd))
     application.add_handler(CommandHandler("prompt_del", del_prompt_cmd))
     application.add_handler(CommandHandler("reload_prompts", reload_prompts_cmd))

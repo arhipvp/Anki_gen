@@ -7,7 +7,20 @@ from pathlib import Path
 from bot import main as run_bot, init as bot_init
 from prompt_manager import PromptManager
 
-logging.basicConfig(level=logging.INFO)
+
+def setup_logging() -> None:
+    """Configure root logging handlers."""
+    log_level = os.getenv("LOG_LEVEL", "DEBUG").upper()
+    logging.basicConfig(
+        level=log_level,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        handlers=[
+            logging.FileHandler("bot.log", encoding="utf-8"),
+            logging.StreamHandler(),
+        ],
+    )
+
+
 logger = logging.getLogger(__name__)
 
 def is_anki_running() -> bool:
@@ -46,6 +59,7 @@ def start_anki_if_needed():
         logger.error("Failed to start Anki: %s", e)
 
 if __name__ == "__main__":
+    setup_logging()
     start_anki_if_needed()
     prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
     pm = PromptManager(prompts_path)
