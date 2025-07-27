@@ -188,9 +188,15 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
         {"role": "user", "content": text},
     ]
 
+    logger.debug(
+        "Translation messages:\n%s",
+        json.dumps(messages, indent=2, ensure_ascii=False),
+    )
+
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         translation = response.choices[0].message.content.strip()
+        logger.debug("Translation LLM response: %s", translation)
         return translation
     except RateLimitError as rl_exc:
         raise RateLimitException(str(rl_exc)) from rl_exc
@@ -217,6 +223,12 @@ def generate_translation_card(text: str, source_lang: str, target_lang: str) -> 
     if translation is None or len(MODEL_FIELDS) < 2:
         return None
 
+    logger.debug(
+        "Translation card: %s -> %s",
+        text,
+        translation,
+    )
+
     return {MODEL_FIELDS[0]: text, MODEL_FIELDS[1]: translation}
 
 
@@ -231,9 +243,15 @@ def generate_image_prompt(word: str, lang: str) -> str:
         {"role": "user", "content": user_prompt},
     ]
 
+    logger.debug(
+        "Image prompt messages:\n%s",
+        json.dumps(messages, indent=2, ensure_ascii=False),
+    )
+
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         prompt = response.choices[0].message.content.strip()
+        logger.debug("Image prompt LLM response: %s", prompt)
         return prompt or word
     except Exception as exc:
         logger.error("Failed to generate image prompt: %s", exc)
