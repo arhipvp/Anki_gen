@@ -3,7 +3,9 @@ import subprocess
 import psutil
 import platform
 import logging
-from bot import main as run_bot
+from pathlib import Path
+from bot import main as run_bot, init as bot_init
+from prompt_manager import PromptManager
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -45,4 +47,7 @@ def start_anki_if_needed():
 
 if __name__ == "__main__":
     start_anki_if_needed()
+    prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+    pm = PromptManager(prompts_path)
+    bot_init(pm)
     run_bot()

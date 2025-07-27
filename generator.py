@@ -9,8 +9,9 @@ from openai.error import RateLimitError
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
+from prompt_manager import PromptManager
 
-PROMPTS_FILE = os.getenv("PROMPTS_FILE", "prompts.json")
+PROMPT_MANAGER: PromptManager | None = None
 
 load_dotenv()
 
@@ -21,21 +22,10 @@ class RateLimitException(Exception):
     """Raised when the LLM API rate limit is exceeded."""
 
 
-def _load_prompts() -> Dict[str, Dict[str, str]]:
-    """Load prompt templates from ``PROMPTS_FILE``."""
-    try:
-        with open(PROMPTS_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            logger.debug("Prompts loaded from %s: %s", PROMPTS_FILE, data)
-            return data
-    except FileNotFoundError:
-        logger.warning("Prompts file %s not found", PROMPTS_FILE)
-        return {}
-    except Exception as exc:
-        logger.error("Failed to read prompts file %s: %s", PROMPTS_FILE, exc)
-        return {}
-
-PROMPTS = _load_prompts()
+def init(prompt_manager: PromptManager) -> None:
+    """Initialize generator with ``PromptManager`` instance."""
+    global PROMPT_MANAGER
+    PROMPT_MANAGER = prompt_manager
 
 MODEL_FIELDS: List[str] = get_model_fields()
 LLM_FIELDS: List[str] = ["FrontText", "BackText", "GrammarTable", "Image"]
@@ -81,7 +71,9 @@ FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 def _get_prompt(lang: str, key: str) -> Optional[str]:
-    value = PROMPTS.get(lang, {}).get(key)
+    if PROMPT_MANAGER is None:
+        return None
+    value = PROMPT_MANAGER.get(lang, key)
     if value and "{fields}" in value:
         value = value.format(fields=LLM_FIELDS_CSV)
     return value
@@ -108,9 +100,16 @@ DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generati
 DEFAULT_IMAGE_TEMPLATE = "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
 DEFAULT_TRANSLATION_SYSTEM = "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
 
-IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
-IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
-TRANSLATION_SYSTEM_PROMPT = _get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
+def _image_system() -> str:
+    return _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
+
+
+def _image_template() -> str:
+    return _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
+
+
+def _translation_system() -> str:
+    return _get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
 
 REQUEST_COUNT = 0
 
@@ -236,7 +235,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
-    system_prompt = TRANSLATION_SYSTEM_PROMPT.format(
+    system_prompt = _translation_system().format(
         source_lang=source_lang, target_lang=target_lang
     )
     messages = [
@@ -297,9 +296,9 @@ def generate_image_prompt(word: str, lang: str) -> str:
     if not word:
         return word
 
-    user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip(), lang=lang)
+    user_prompt = _image_template().format(word=word.strip(), lang=lang)
     messages = [
-        {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
+        {"role": "system", "content": _image_system()},
         {"role": "user", "content": user_prompt},
     ]
 

@@ -3,12 +3,14 @@ import os
 import re
 from pathlib import Path
 from dotenv import load_dotenv
+from functools import wraps
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
     MessageHandler,
     CallbackQueryHandler,
+    ConversationHandler,
     ContextTypes,
     filters,
 )
@@ -18,7 +20,9 @@ from generator import (
     generate_image_prompt,
     generate_translation_card,
     RateLimitException,
+    init as generator_init,
 )
+from prompt_manager import PromptManager
 import anki_client
 from anki_client import (
     add_note_to_anki,
@@ -32,6 +36,30 @@ load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
 ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
+ADMIN_IDS = {
+    int(x)
+    for x in os.getenv("ADMIN_IDS", "").split(",")
+    if x.strip().isdigit()
+}
+
+PROMPT_MANAGER: PromptManager | None = None
+
+
+def admin_only(func):
+    @wraps(func)
+    async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs):
+        user_id = update.effective_user.id if update.effective_user else None
+        if user_id not in ADMIN_IDS:
+            return
+        return await func(update, context, *args, **kwargs)
+
+    return wrapper
+
+
+def init(prompt_manager: PromptManager) -> None:
+    global PROMPT_MANAGER
+    PROMPT_MANAGER = prompt_manager
+    generator_init(prompt_manager)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -73,6 +101,49 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("\u2705 Anki подключен")
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)
+
+
+@admin_only
+async def list_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not PROMPT_MANAGER:
+        await update.message.reply_text("Prompt manager not initialized")
+        return
+    data = PROMPT_MANAGER.list_langs()
+    lines = [f"{lang}: {', '.join(keys)}" for lang, keys in data.items()]
+    await update.message.reply_text("\n".join(lines) if lines else "Нет промптов")
+
+
+@admin_only
+async def get_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not PROMPT_MANAGER:
+        return
+    try:
+        lang, key = context.args[0], context.args[1]
+    except Exception:
+        await update.message.reply_text("Использование: /prompt_get <lang> <key>")
+        return
+    text = PROMPT_MANAGER.get(lang, key)
+    await update.message.reply_text(text or "Не найдено")
+
+
+@admin_only
+async def del_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not PROMPT_MANAGER:
+        return
+    try:
+        lang, key = context.args[0], context.args[1]
+    except Exception:
+        await update.message.reply_text("Использование: /prompt_del <lang> <key>")
+        return
+    PROMPT_MANAGER.delete(lang, key)
+    await update.message.reply_text("✅ Промпт сохранён")
+
+
+@admin_only
+async def reload_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if PROMPT_MANAGER:
+        PROMPT_MANAGER._load()
+    await update.message.reply_text("✅ Промпт сохранён")
 
 
 async def send_card_message(
@@ -444,6 +515,37 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         context.user_data.pop("image_path", None)
 
 
+CHOOSING, TYPING, SAVED = range(3)
+
+
+@admin_only
+async def prompt_conv_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await update.message.reply_text("Укажите <lang> <key>")
+    return CHOOSING
+
+
+async def prompt_choose(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    parts = update.message.text.split()
+    if len(parts) < 2:
+        await update.message.reply_text("Формат: <lang> <key>")
+        return CHOOSING
+    context.user_data["prompt_lang"] = parts[0]
+    context.user_data["prompt_key"] = parts[1]
+    await update.message.reply_text("Отправьте текст промпта")
+    return TYPING
+
+
+async def prompt_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    lang = context.user_data.get("prompt_lang")
+    key = context.user_data.get("prompt_key")
+    if not lang or not key or not PROMPT_MANAGER:
+        await update.message.reply_text("Ошибка")
+        return ConversationHandler.END
+    PROMPT_MANAGER.set(lang, key, update.message.text)
+    await update.message.reply_text("✅ Промпт сохранён")
+    return ConversationHandler.END
+
+
 def main() -> None:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
@@ -453,6 +555,22 @@ def main() -> None:
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
+    conv = ConversationHandler(
+        entry_points=[
+            CommandHandler("prompt_edit", prompt_conv_start),
+            CommandHandler("prompt_new", prompt_conv_start),
+        ],
+        states={
+            CHOOSING: [MessageHandler(filters.TEXT & ~filters.COMMAND, prompt_choose)],
+            TYPING: [MessageHandler(filters.TEXT & ~filters.COMMAND, prompt_save)],
+        },
+        fallbacks=[],
+    )
+    application.add_handler(conv)
+    application.add_handler(CommandHandler("prompts", list_prompts))
+    application.add_handler(CommandHandler("prompt_get", get_prompt_cmd))
+    application.add_handler(CommandHandler("prompt_del", del_prompt_cmd))
+    application.add_handler(CommandHandler("reload_prompts", reload_prompts))
     application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
     application.add_handler(CallbackQueryHandler(handle_card_action))
