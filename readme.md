@@ -77,20 +77,24 @@ Anki открыт и работает
 Порт 8765 доступен для входящих запросов
 
 📁 Структура проекта
-bash
-Копировать
-Редактировать
-anki_bot/
-├── main.py              # Точка входа
-├── bot.py               # Telegram-логика
-├── generator.py         # Генерация карточки через OpenRouter
-├── anki_client.py       # Отправка карточки в ANKI
-├── .env.example         # Пример настроек
-├── requirements.txt     # Зависимости
-├── README.md
-├── System.md
-├── Agents.md
-└── Task.md              # Задание для Codex
+
+```
+anki_gen/
+├── main.py              # точка входа
+├── bot/                 # Telegram-логика
+│   ├── __init__.py
+│   └── ...
+├── generator/           # генерация карточек через OpenRouter
+│   ├── __init__.py
+│   ├── llm.py
+│   └── prompts.py
+├── anki_client.py       # отправка карточек в Anki
+├── image_generator.py   # создание изображений
+├── lexica_image_search.py
+├── prompts.json         # набор промптов
+├── requirements.txt     # зависимости
+└── tests/               # автотесты
+```
 📌 Возможности в будущем
 Озвучка (TTS)
 

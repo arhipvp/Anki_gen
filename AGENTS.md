@@ -6,7 +6,7 @@
 
 ## 1. Telegram Bot Agent
 
-**Файл:** `bot.py`  
+**Файл:** `bot/`
 **Роль:**  
 - Получает слово от пользователя в Telegram  
 - Передаёт его генератору карточек  
@@ -17,7 +17,7 @@
 
 ## 2. Card Generation Agent
 
-**Файл:** `generator.py`  
+**Файл:** `generator/`
 **Роль:**  
 - Формирует prompt для LLM (GPT через OpenRouter)  
 - Получает от модели JSON с карточкой  
