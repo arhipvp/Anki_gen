@@ -23,6 +23,7 @@ from generator import (
     RateLimitException,
     init as generator_init,
 )
+from config import OPTIONAL_FIELD_PATTERNS
 from prompt_manager import PromptManager
 import anki_client
 from anki_client import (
@@ -38,9 +39,7 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
 ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
 ADMIN_IDS = {
-    int(x)
-    for x in os.getenv("ADMIN_IDS", "").split(",")
-    if x.strip().isdigit()
+    int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
 }
 
 PROMPT_MANAGER: PromptManager | None = None
@@ -48,7 +47,9 @@ PROMPT_MANAGER: PromptManager | None = None
 
 def admin_only(func):
     @wraps(func)
-    async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs):
+    async def wrapper(
+        update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs
+    ):
         user_id = update.effective_user.id if update.effective_user else None
         if user_id not in ADMIN_IDS:
             return
@@ -67,14 +68,14 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 MODEL_FIELDS = anki_client.get_model_fields()
 RATE_LIMIT_MESSAGE = (
-    "\U0001F6D1 Превышен лимит запросов к модели. "
+    "\U0001f6d1 Превышен лимит запросов к модели. "
     "Попробуйте повторить запрос позднее."
 )
 
 ANKI_INSTRUCTION = (
-    "\U0001F6D1 Anki не подключен\n\n"
+    "\U0001f6d1 Anki не подключен\n\n"
     "Не удалось подключиться к Anki через AnkiConnect.\n\n"
-    "\U0001F4CC Убедитесь, что:\n"
+    "\U0001f4cc Убедитесь, что:\n"
     "- Anki запущен\n"
     "- Установлен AnkiConnect\n"
     "- В настройках Anki включено разрешение на API (порт 8765)\n\n"
@@ -82,12 +83,14 @@ ANKI_INSTRUCTION = (
 )
 
 
-async def _edit_message(query, text: str) -> None:
+async def _edit_message(
+    query, text: str, reply_markup: InlineKeyboardMarkup | None = None
+) -> None:
     """Edit the callback message regardless of its type."""
     if query.message and query.message.photo:
-        await query.edit_message_caption(text)
+        await query.edit_message_caption(text, reply_markup=reply_markup)
     else:
-        await query.edit_message_text(text)
+        await query.edit_message_text(text, reply_markup=reply_markup)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -104,9 +107,11 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)
 
+
 # ────────────────────────────── #
 #  Админ-команды для промптов    #
 # ────────────────────────────── #
+
 
 @admin_only
 async def list_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -116,6 +121,28 @@ async def list_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     data = PROMPT_MANAGER.list_langs()
     lines = [f"{lang}: {', '.join(keys)}" for lang, keys in data.items()]
     await update.message.reply_text("\n".join(lines) if lines else "Нет промптов")
+
+
+@admin_only
+async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not PROMPT_MANAGER:
+        await update.message.reply_text("Prompt manager not initialized")
+        return
+    data = PROMPT_MANAGER.list_langs()
+    buttons = []
+    for lang, keys in data.items():
+        for key in keys:
+            buttons.append(
+                [
+                    InlineKeyboardButton(
+                        f"{lang}.{key}", callback_data=f"show|{lang}|{key}"
+                    )
+                ]
+            )
+    markup = InlineKeyboardMarkup(buttons) if buttons else None
+    await update.message.reply_text(
+        "Выберите промпт для просмотра/редактирования:", reply_markup=markup
+    )
 
 
 @admin_only
@@ -145,7 +172,9 @@ async def del_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 @admin_only
-async def reload_prompts_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def reload_prompts_cmd(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     """
     Перечитывает prompts.json с диска и обновляет кэш как в PromptManager,
     так и в генераторе.
@@ -153,12 +182,13 @@ async def reload_prompts_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if PROMPT_MANAGER:
         PROMPT_MANAGER._load()
     generator_reload_prompts()
-    await update.message.reply_text("\U0001F504 Prompts reloaded")
+    await update.message.reply_text("\U0001f504 Prompts reloaded")
 
 
 # ────────────────────────────── #
 #        Генерация карточек      #
 # ────────────────────────────── #
+
 
 async def send_card_message(
     target,
@@ -175,7 +205,7 @@ async def send_card_message(
     lines = [card.get(f, "") for f in MODEL_FIELDS if f != img_field]
     message = "\n".join(lines)
     if error:
-        message = f"\u26A0\uFE0F {error}\n\n" + message
+        message = f"\u26a0\ufe0f {error}\n\n" + message
 
     img_path = None
     if img_field and card.get(img_field):
@@ -187,16 +217,22 @@ async def send_card_message(
         try:
             if os.path.isfile(img_path):
                 with open(img_path, "rb") as photo:
-                    await target.reply_photo(photo=photo, caption=message, reply_markup=reply_markup)
+                    await target.reply_photo(
+                        photo=photo, caption=message, reply_markup=reply_markup
+                    )
             else:
-                await target.reply_photo(photo=img_path, caption=message, reply_markup=reply_markup)
+                await target.reply_photo(
+                    photo=img_path, caption=message, reply_markup=reply_markup
+                )
         except Exception as exc:
             logger.error("Failed to send image %s: %s", img_path, exc)
             await target.reply_text(message, reply_markup=reply_markup)
     else:
         await target.reply_text(message, reply_markup=reply_markup)
 
+
 # ------------- функции обработки слова и изображений ------------- #
+
 
 async def process_word(
     word: str,
@@ -237,7 +273,7 @@ async def process_word(
     if not card:
         logger.warning("Card is None. Likely due to API error.")
         await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось создать карточку. Возможно, превышен лимит OpenAI API."
+            "\u26a0\ufe0f Не удалось создать карточку. Возможно, превышен лимит OpenAI API."
         )
         return
 
@@ -254,11 +290,12 @@ async def process_word(
             logger.warning("No image field found in model to store user photo")
             if os.path.isfile(image_path):
                 store_media_file(image_path)
-                img_tag = f"<img src=\"{os.path.basename(image_path)}\" />"
+                img_tag = f'<img src="{os.path.basename(image_path)}" />'
             else:
-                img_tag = f"<img src=\"{image_path}\" />"
-            back_field = (
-                next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+                img_tag = f'<img src="{image_path}" />'
+            back_field = next(
+                (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                MODEL_FIELDS[-1],
             )
             card[back_field] = card.get(back_field, "") + "\n" + img_tag
         # Skip AI image generation if user already provided a picture
@@ -281,11 +318,12 @@ async def process_word(
                 logger.warning("No image field found in model")
                 if os.path.isfile(img_path):
                     store_media_file(img_path)
-                    img_tag = f"<img src=\"{os.path.basename(img_path)}\" />"
+                    img_tag = f'<img src="{os.path.basename(img_path)}" />'
                 else:
-                    img_tag = f"<img src=\"{img_path}\" />"
-                back_field = (
-                    next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+                    img_tag = f'<img src="{img_path}" />'
+                back_field = next(
+                    (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                    MODEL_FIELDS[-1],
                 )
                 card[back_field] = card.get(back_field, "") + "\n" + img_tag
         else:
@@ -295,22 +333,27 @@ async def process_word(
     if not card:
         logger.warning("Invalid card structure: %s", card)
         await update.message.reply_text(
-            "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
+            "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт."
         )
         return
 
+    optional_patterns = {"image", "picture", "img", "grammar"} | set(
+        OPTIONAL_FIELD_PATTERNS
+    )
     optional = {
         f
         for f in MODEL_FIELDS
-        if any(x in f.lower() for x in ("image", "picture", "img", "grammar"))
+        if any(pattern in f.lower() for pattern in optional_patterns)
+        or re.fullmatch(r"s\d+e?", f.lower())
     }
     for field in MODEL_FIELDS:
-        if field in optional:
-            continue
         if not card.get(field):
+            if field in optional:
+                logger.warning("Optional field '%s' missing in card: %s", field, card)
+                continue
             logger.warning("Field '%s' missing in card: %s", field, card)
             await update.message.reply_text(
-                "\u26A0\uFE0F Не удалось создать карточку. Проверь структуру или промт."
+                "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт."
             )
             return
 
@@ -325,11 +368,15 @@ async def process_word(
     keyboard = [
         [
             InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-            InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+            InlineKeyboardButton(
+                "\u267b\ufe0f Перегенерировать", callback_data="regen"
+            ),
         ],
         [
-            InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
-            InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
+            InlineKeyboardButton(
+                "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
+            ),
+            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -344,10 +391,22 @@ async def process_word(
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text or ""
+    if context.user_data.get("awaiting_prompt_edit"):
+        context.user_data.pop("awaiting_prompt_edit", None)
+        lang = context.user_data.get("prompt_lang")
+        key = context.user_data.get("prompt_key")
+        if not PROMPT_MANAGER or not lang or not key:
+            await update.message.reply_text("Ошибка")
+            return
+        PROMPT_MANAGER.set(lang, key, text)
+        await update.message.reply_text("✅ Сохранено")
+        return
     if context.user_data.get("awaiting_image_prompt"):
         context.user_data.pop("awaiting_image_prompt", None)
         if not ENABLE_IMAGES:
-            await update.message.reply_text("\u26A0\uFE0F Генерация изображений отключена")
+            await update.message.reply_text(
+                "\u26a0\ufe0f Генерация изображений отключена"
+            )
             return
         prompt = text.strip()
         if not prompt:
@@ -357,23 +416,28 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         img_path = img_result.path
         if not img_path:
             await update.message.reply_text(
-                f"\u26A0\uFE0F Не удалось создать изображение: {img_result.error}"
+                f"\u26a0\ufe0f Не удалось создать изображение: {img_result.error}"
             )
             return
         card = context.user_data.get("generated_card")
         if not card:
             await update.message.reply_text("Сначала сгенерируй карточку")
             return
-        img_field = next((f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")), None)
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")), None
+        )
         if img_field:
             card[img_field] = img_path
         else:
             if os.path.isfile(img_path):
                 store_media_file(img_path)
-                img_tag = f"<img src=\"{os.path.basename(img_path)}\" />"
+                img_tag = f'<img src="{os.path.basename(img_path)}" />'
             else:
-                img_tag = f"<img src=\"{img_path}\" />"
-            back_field = next((f for f in MODEL_FIELDS if f.lower().startswith("back")), MODEL_FIELDS[-1])
+                img_tag = f'<img src="{img_path}" />'
+            back_field = next(
+                (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                MODEL_FIELDS[-1],
+            )
             card[back_field] = card.get(back_field, "") + "\n" + img_tag
         context.user_data["generated_card"] = card
         context.user_data["image_path"] = img_path
@@ -381,11 +445,15 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         keyboard = [
             [
                 InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-                InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+                InlineKeyboardButton(
+                    "\u267b\ufe0f Перегенерировать", callback_data="regen"
+                ),
             ],
             [
-                InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
-                InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
+                InlineKeyboardButton(
+                    "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
+                ),
+                InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -421,7 +489,9 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await process_word(word, update, context, image_path=str(file_path))
 
 
-async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def handle_card_action(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     query = update.callback_query
     await query.answer()
     action = query.data
@@ -436,7 +506,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         else:
             await _edit_message(
                 query,
-                "\u26A0\uFE0F Не удалось добавить карточку в Anki",
+                "\u26a0\ufe0f Не удалось добавить карточку в Anki",
             )
         context.user_data.pop("generated_card", None)
         context.user_data.pop("image_path", None)
@@ -446,7 +516,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         lang = context.user_data.get("lang", LANGS[0])
         img_path_saved = context.user_data.get("image_path")
         if not word:
-            await _edit_message(query, "\u26A0\uFE0F Предыдущее слово не найдено")
+            await _edit_message(query, "\u26a0\ufe0f Предыдущее слово не найдено")
             return
         is_phrase = len(re.findall(r"\b\w+\b", word)) > 2
         try:
@@ -462,7 +532,7 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if not new_card:
             await _edit_message(
                 query,
-                "\u26A0\uFE0F Не удалось создать карточку. Попробуйте снова.",
+                "\u26a0\ufe0f Не удалось создать карточку. Попробуйте снова.",
             )
             return
 
@@ -485,7 +555,11 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
             img_path = img_result.path
             if img_path:
                 img_field = next(
-                    (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                    (
+                        f
+                        for f in MODEL_FIELDS
+                        if f.lower() in ("image", "picture", "img")
+                    ),
                     None,
                 )
                 if img_field:
@@ -503,11 +577,15 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         keyboard = [
             [
                 InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-                InlineKeyboardButton("\u267B\uFE0F Перегенерировать", callback_data="regen"),
+                InlineKeyboardButton(
+                    "\u267b\ufe0f Перегенерировать", callback_data="regen"
+                ),
             ],
             [
-                InlineKeyboardButton("\U0001F58A\uFE0F Описать картинку", callback_data="prompt"),
-                InlineKeyboardButton("\u274C Отменить", callback_data="cancel"),
+                InlineKeyboardButton(
+                    "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
+                ),
+                InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -525,9 +603,38 @@ async def handle_card_action(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await _edit_message(query, "Опиши картинку одним предложением")
 
     else:
-        await _edit_message(query, "\u274C Отменено")
+        await _edit_message(query, "\u274c Отменено")
         context.user_data.pop("generated_card", None)
         context.user_data.pop("image_path", None)
+
+
+@admin_only
+async def handle_settings_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    query = update.callback_query
+    await query.answer()
+    data = query.data.split("|")
+    if len(data) < 3:
+        return
+    action, lang, key = data
+    if not PROMPT_MANAGER:
+        await _edit_message(query, "Промпт не найден")
+        return
+    text = PROMPT_MANAGER.get(lang, key)
+    if text is None:
+        await _edit_message(query, "Промпт не найден")
+        return
+    if action == "show":
+        keyboard = [
+            [InlineKeyboardButton("✏️ Изменить", callback_data=f"edit|{lang}|{key}")]
+        ]
+        await _edit_message(query, text, InlineKeyboardMarkup(keyboard))
+    elif action == "edit":
+        context.user_data["prompt_lang"] = lang
+        context.user_data["prompt_key"] = key
+        context.user_data["awaiting_prompt_edit"] = True
+        await _edit_message(query, f"Отправьте новый текст для {lang}.{key}")
 
 
 # ────────────────────────────── #
@@ -569,6 +676,7 @@ async def prompt_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 #              main()            #
 # ────────────────────────────── #
 
+
 def main() -> None:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
@@ -598,14 +706,24 @@ def main() -> None:
     )
     application.add_handler(conv)
     application.add_handler(CommandHandler("prompts", list_prompts))
+    application.add_handler(CommandHandler("settings", settings_cmd))
     application.add_handler(CommandHandler("prompt_get", get_prompt_cmd))
     application.add_handler(CommandHandler("prompt_del", del_prompt_cmd))
     application.add_handler(CommandHandler("reload_prompts", reload_prompts_cmd))
 
     # Карточки / изображения
-    application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo))
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
-    application.add_handler(CallbackQueryHandler(handle_card_action))
+    application.add_handler(
+        MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo)
+    )
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word)
+    )
+    application.add_handler(
+        CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel)$")
+    )
+    application.add_handler(
+        CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit)")
+    )
 
     application.run_polling()
 

@@ -1,9 +1,8 @@
-import asyncio
-import types
 import pytest
 
 import bot
 from generator import RateLimitException
+
 
 class DummyMessage:
     def __init__(self):
@@ -20,9 +19,11 @@ class DummyMessage:
         self.caption = caption
         self.sent.append(caption)
 
+
 class DummyUpdate:
     def __init__(self):
         self.message = DummyMessage()
+
 
 class DummyContext:
     def __init__(self):
@@ -35,18 +36,20 @@ class DummyQuery:
         self.caption_edited = False
         self.text_edited = False
 
-    async def edit_message_text(self, text):
+    async def edit_message_text(self, text, reply_markup=None):
         self.message.text = text
         self.text_edited = True
 
-    async def edit_message_caption(self, caption):
+    async def edit_message_caption(self, caption, reply_markup=None):
         self.message.caption = caption
         self.caption_edited = True
+
 
 @pytest.mark.asyncio
 async def test_process_word_rate_limit(monkeypatch):
     def fake_generate_card(word, lang):
         raise RateLimitException("limit")
+
     monkeypatch.setattr(bot, "generate_card", fake_generate_card)
 
     update = DummyUpdate()
@@ -57,10 +60,12 @@ async def test_process_word_rate_limit(monkeypatch):
     assert any("лимит" in m for m in update.message.sent)
     assert "generated_card" not in context.user_data
 
+
 @pytest.mark.asyncio
 async def test_process_word_card_none(monkeypatch):
     def fake_generate_card(word, lang):
         return None
+
     monkeypatch.setattr(bot, "generate_card", fake_generate_card)
 
     update = DummyUpdate()
@@ -108,4 +113,3 @@ async def test_process_phrase_translation(monkeypatch):
     await bot.process_word("это просто тестовая фраза", update, context)
 
     assert context.user_data["generated_card"]["Front"] == "это просто тестовая фраза"
-
