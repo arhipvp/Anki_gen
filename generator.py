@@ -72,6 +72,12 @@ def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
         None,
     ) or model_fields[-1]
     mapping["Image"] = image_field
+
+    # Support noun specific fields returned by the LLM
+    if "artikel_d" in model_fields:
+        mapping["Artikel"] = "artikel_d"
+    if "plural_d" in model_fields:
+        mapping["Plural"] = "plural_d"
     return mapping
 
 

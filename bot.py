@@ -146,6 +146,18 @@ async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 @admin_only
+async def prompt_menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show languages for prompt selection."""
+    if not PROMPT_MANAGER:
+        await update.message.reply_text("Prompt manager not initialized")
+        return
+    langs = list(PROMPT_MANAGER.list_langs().keys())
+    buttons = [[InlineKeyboardButton(lang, callback_data=f"menu|{lang}")] for lang in langs]
+    markup = InlineKeyboardMarkup(buttons) if buttons else None
+    await update.message.reply_text("Выберите язык:", reply_markup=markup)
+
+
+@admin_only
 async def get_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not PROMPT_MANAGER:
         return
@@ -637,6 +649,27 @@ async def handle_settings_callback(
         await _edit_message(query, f"Отправьте новый текст для {lang}.{key}")
 
 
+@admin_only
+async def handle_prompt_menu_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle language selection in /prompt_menu."""
+    query = update.callback_query
+    await query.answer()
+    parts = query.data.split("|")
+    if len(parts) < 2:
+        return
+    _, lang = parts[0], parts[1]
+    if not PROMPT_MANAGER:
+        await _edit_message(query, "Промпт не найден")
+        return
+    data = PROMPT_MANAGER.list_langs()
+    keys = data.get(lang, [])
+    buttons = [[InlineKeyboardButton(k, callback_data=f"show|{lang}|{k}")] for k in keys]
+    markup = InlineKeyboardMarkup(buttons) if buttons else None
+    await _edit_message(query, f"{lang}:", markup)
+
+
 # ────────────────────────────── #
 #            ConvHandler         #
 # ────────────────────────────── #
@@ -707,6 +740,7 @@ def main() -> None:
     application.add_handler(conv)
     application.add_handler(CommandHandler("prompts", list_prompts))
     application.add_handler(CommandHandler("settings", settings_cmd))
+    application.add_handler(CommandHandler("prompt_menu", prompt_menu_cmd))
     application.add_handler(CommandHandler("prompt_get", get_prompt_cmd))
     application.add_handler(CommandHandler("prompt_del", del_prompt_cmd))
     application.add_handler(CommandHandler("reload_prompts", reload_prompts_cmd))
@@ -723,6 +757,9 @@ def main() -> None:
     )
     application.add_handler(
         CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit)")
+    )
+    application.add_handler(
+        CallbackQueryHandler(handle_prompt_menu_callback, pattern="^menu")
     )
 
     application.run_polling()
