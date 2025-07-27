@@ -107,5 +107,6 @@ anki_bot/
 - /prompt_new — создать новый
 - /prompt_del <lang> <key> — удалить
 - /reload_prompts — перечитать файл
+- /settings — просмотр и редактирование promts
 
 В `.env` задайте `ADMIN_IDS` через запятую с ID администраторов.
