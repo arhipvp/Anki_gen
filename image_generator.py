@@ -143,6 +143,19 @@ def generate_with_genapi(prompt: str) -> ImageResult:
                 image_url = data["image"]
             elif isinstance(data.get("url"), str):
                 image_url = data["url"]
+            elif isinstance(data.get("result"), list) and data["result"]:
+                image_url = data["result"][0]
+            elif isinstance(data.get("result"), str):
+                image_url = data["result"]
+            elif (
+                isinstance(data.get("full_response"), list)
+                and data["full_response"]
+            ):
+                first = data["full_response"][0]
+                if isinstance(first, dict):
+                    image_url = first.get("url") or first.get("image")
+                elif isinstance(first, str):
+                    image_url = first
 
         if not image_url:
             logger.error("Unexpected GenAPI response: %s", data)
