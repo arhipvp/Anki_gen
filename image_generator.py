@@ -1,6 +1,7 @@
 """Helpers for generating images via GenAPI."""
 
 import logging
+import json
 import os
 import re
 from pathlib import Path
@@ -57,9 +58,14 @@ def generate_image_prompt(word: str) -> Optional[str]:
         {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
         {"role": "user", "content": user_prompt},
     ]
+    logger.debug(
+        "Image prompt messages:\n%s",
+        json.dumps(messages, indent=2, ensure_ascii=False),
+    )
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         prompt = response.choices[0].message.content.strip()
+        logger.debug("Image prompt LLM response: %s", prompt)
         logger.info("Image prompt generated: %s", prompt)
         return prompt
     except OpenAIError as exc:
