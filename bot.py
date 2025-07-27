@@ -310,7 +310,7 @@ async def process_word(
             "Card generation failed \u2014 possible missing field or malformed JSON from LLM."
         )
         await update.message.reply_text(
-            "\u26a0\ufe0f Не удалось создать карточку. Возможно, превышен лимит OpenAI API."
+            "\u26a0\ufe0f Не удалось сгенерировать карточку. Возможно, слово слишком редкое или произошла ошибка в генерации. Попробуйте снова или используйте команду /menu."
         )
         return
 
@@ -579,7 +579,7 @@ async def handle_card_action(
             )
             await _edit_message(
                 query,
-                "\u26a0\ufe0f Не удалось создать карточку. Попробуйте снова.",
+                "\u26a0\ufe0f Не удалось сгенерировать карточку. Возможно, слово слишком редкое или произошла ошибка в генерации. Попробуйте снова или используйте команду /menu.",
             )
             return
 

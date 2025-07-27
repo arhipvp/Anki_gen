@@ -89,10 +89,36 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         content = response.choices[0].message.content.strip()
 
+        logger.debug(f"Raw LLM response: {content}")
+
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
 
         parsed = json.loads(content)
+        logger.debug(f"Parsed LLM result: {parsed}")
+
+        if prompt_key == "prompt_noun_card":
+            required_fields = [
+                "base_d",
+                "artikel_d",
+                "plural_d",
+                "base_e",
+                "full_d",
+                "s1",
+                "s1e",
+                "s2",
+                "s2e",
+                "s3",
+                "s3e",
+                "base_a",
+                "s1a",
+                "s2a",
+                "s3a",
+            ]
+            missing = [f for f in required_fields if f not in parsed]
+            if missing:
+                logger.error(f"Missing required fields in LLM response: {missing}")
+                return None
 
         mapped: Dict[str, str] = {}
         for llm_key, anki_key in FIELD_MAPPING.items():
