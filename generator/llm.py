@@ -83,14 +83,20 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
-    logger.debug("LLM request messages (%s): %s", prompt_key, messages)
+
+    logger.debug("Prompt key: %s", prompt_key)
+    logger.debug("LLM user prompt:\n%s", user_prompt)
+    logger.debug(
+        "LLM request messages:\n%s",
+        json.dumps(messages, indent=2, ensure_ascii=False),
+    )
 
     try:
         REQUEST_COUNT += 1
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         content = response.choices[0].message.content.strip()
 
-        logger.debug(f"Raw LLM response: {content}")
+        logger.debug("Raw LLM response:\n%s", content)
 
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
@@ -99,8 +105,12 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             parsed = json.loads(content)
         except json.JSONDecodeError as exc:
             logger.error("JSON decode error: %s", exc)
+            logger.debug("Invalid JSON content:\n%s", content)
             return None
-        logger.debug(f"Parsed LLM result: {parsed}")
+        logger.debug(
+            "Parsed LLM result:\n%s",
+            json.dumps(parsed, indent=2, ensure_ascii=False),
+        )
 
         if prompt_key == "prompt_noun_card":
             required_fields = [
@@ -122,7 +132,11 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             ]
             missing = [f for f in required_fields if f not in parsed]
             if missing:
-                logger.error(f"Missing required fields in LLM response: {missing}")
+                logger.error("Missing fields: %s", missing)
+                logger.debug(
+                    "Parsed but incomplete result:\n%s",
+                    json.dumps(parsed, indent=2, ensure_ascii=False),
+                )
                 return None
 
         mapped: Dict[str, str] = {}
@@ -145,7 +159,10 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
             mapped[anki_key] = str(value)
 
-        logger.info("Valid card generated: %s", mapped)
+        logger.info(
+            "\u2705 Valid card generated:\n%s",
+            json.dumps(mapped, indent=2, ensure_ascii=False),
+        )
         return mapped
 
     except RateLimitError as rl_exc:
