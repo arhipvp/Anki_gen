@@ -829,6 +829,13 @@ async def run_bot() -> Application:
     return application
 
 
+async def main() -> None:
+    app = await run_bot()
+    await app.run_polling()
+
+
 if __name__ == "__main__":
-    app = asyncio.run(run_bot())
-    app.run_polling()
+    import nest_asyncio
+
+    nest_asyncio.apply()
+    asyncio.run(main())

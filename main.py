@@ -59,11 +59,18 @@ def start_anki_if_needed():
     except Exception as e:
         logger.error("Failed to start Anki: %s", e)
 
-if __name__ == "__main__":
-    setup_logging()
-    start_anki_if_needed()
+async def main() -> None:
     prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
     pm = PromptManager(prompts_path)
     bot_init(pm)
-    app = asyncio.run(run_bot())
-    app.run_polling()
+    app = await run_bot()
+    await app.run_polling()
+
+
+if __name__ == "__main__":
+    setup_logging()
+    start_anki_if_needed()
+    import nest_asyncio
+
+    nest_asyncio.apply()
+    asyncio.run(main())
