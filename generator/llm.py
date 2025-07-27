@@ -4,6 +4,8 @@ import os
 import re
 from typing import Dict, List, Optional
 
+from telegram_logger import notify_admins
+
 import openai
 from openai.error import RateLimitError
 from dotenv import load_dotenv
@@ -90,6 +92,11 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         "Messages to LLM:\n%s",
         json.dumps(messages, indent=2, ensure_ascii=False),
     )
+    notify_admins(
+        "\u27A1\uFE0F \u041Eбращение к LLM"
+        f" {MODEL_NAME}:\n"
+        + json.dumps(messages, indent=2, ensure_ascii=False)
+    )
 
     try:
         REQUEST_COUNT += 1
@@ -97,6 +104,10 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         content = response.choices[0].message.content.strip()
 
         logger.debug("Raw LLM response:\n%s", content)
+        notify_admins(
+            "\u2B05\uFE0F \u041Eтвет LLM"
+            f" {MODEL_NAME}:\n" + content
+        )
 
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
@@ -192,11 +203,19 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
         "Translation messages:\n%s",
         json.dumps(messages, indent=2, ensure_ascii=False),
     )
+    notify_admins(
+        "\u27A1\uFE0F \u041Eбращение к LLM"
+        f" {MODEL_NAME}:\n" + json.dumps(messages, indent=2, ensure_ascii=False)
+    )
 
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         translation = response.choices[0].message.content.strip()
         logger.debug("Translation LLM response: %s", translation)
+        notify_admins(
+            "\u2B05\uFE0F \u041Eтвет LLM"
+            f" {MODEL_NAME}:\n" + translation
+        )
         return translation
     except RateLimitError as rl_exc:
         raise RateLimitException(str(rl_exc)) from rl_exc
@@ -247,11 +266,19 @@ def generate_image_prompt(word: str, lang: str) -> str:
         "Image prompt messages:\n%s",
         json.dumps(messages, indent=2, ensure_ascii=False),
     )
+    notify_admins(
+        "\u27A1\uFE0F \u041Eбращение к LLM"
+        f" {MODEL_NAME}:\n" + json.dumps(messages, indent=2, ensure_ascii=False)
+    )
 
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         prompt = response.choices[0].message.content.strip()
         logger.debug("Image prompt LLM response: %s", prompt)
+        notify_admins(
+            "\u2B05\uFE0F \u041Eтвет LLM"
+            f" {MODEL_NAME}:\n" + prompt
+        )
         return prompt or word
     except Exception as exc:
         logger.error("Failed to generate image prompt: %s", exc)
