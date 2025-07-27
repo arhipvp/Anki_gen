@@ -249,6 +249,15 @@ async def send_card_message(
         img_path = image_path
 
     if img_path:
+        if not (
+            os.path.isfile(img_path)
+            or img_path.startswith("http://")
+            or img_path.startswith("https://")
+        ):
+            logger.warning("Ignoring invalid image path: %s", img_path)
+            img_path = None
+
+    if img_path:
         try:
             if os.path.isfile(img_path):
                 with open(img_path, "rb") as photo:
@@ -373,6 +382,16 @@ async def process_word(
             if img_result.error:
                 logger.error("Image generation error: %s", img_result.error)
             context.user_data["img_error"] = img_result.error
+            img_field = next(
+                (
+                    f
+                    for f in MODEL_FIELDS
+                    if f.lower() in ("image", "picture", "img")
+                ),
+                None,
+            )
+            if img_field:
+                card.pop(img_field, None)
 
     if not card:
         logger.warning("Invalid card structure: %s", card)
@@ -630,6 +649,16 @@ async def handle_card_action(
                 if img_result.error:
                     logger.error("Image generation error: %s", img_result.error)
                 context.user_data["img_error"] = img_result.error
+                img_field = next(
+                    (
+                        f
+                        for f in MODEL_FIELDS
+                        if f.lower() in ("image", "picture", "img")
+                    ),
+                    None,
+                )
+                if img_field:
+                    new_card.pop(img_field, None)
         context.user_data["generated_card"] = new_card
         if img_path_saved:
             context.user_data["image_path"] = img_path_saved
