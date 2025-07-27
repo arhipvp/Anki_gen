@@ -87,6 +87,62 @@ def _get_prompt(lang: str, key: str) -> Optional[str]:
     return value
 
 
+def get_prompt(lang: str, key: str) -> Optional[str]:
+    """Return prompt by ``lang`` and ``key`` with multi-step fallback."""
+    value = _get_prompt(lang, key)
+    if value:
+        return value
+
+    for fallback_key in ("prompt_template", "prompt_json_fallback"):
+        if key != fallback_key:
+            value = _get_prompt(lang, fallback_key)
+            if value:
+                return value
+
+    for fallback_lang in PROMPTS:
+        if fallback_lang in (lang, "image", "translation"):
+            continue
+        value = _get_prompt(fallback_lang, key)
+        if value:
+            return value
+        for fallback_key in ("prompt_template", "prompt_json_fallback"):
+            value = _get_prompt(fallback_lang, fallback_key)
+            if value:
+                return value
+    return None
+
+
+def reload_prompts() -> None:
+    """Reload prompts from ``PROMPTS_FILE`` and refresh cached values."""
+    global PROMPTS, IMAGE_PROMPT_SYSTEM, IMAGE_PROMPT_TEMPLATE, TRANSLATION_SYSTEM_PROMPT
+    PROMPTS = _load_prompts()
+    IMAGE_PROMPT_SYSTEM = get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
+    IMAGE_PROMPT_TEMPLATE = get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
+    TRANSLATION_SYSTEM_PROMPT = get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
+
+
+REQUIRED_KEYS = [
+    "prompt_template",
+    "prompt_noun_card",
+    "prompt_basic_translation",
+    "prompt_json_fallback",
+    "prompt_rich_card",
+    "system_prompt",
+]
+
+
+def validate_prompts(langs: List[str]) -> bool:
+    """Return ``True`` if prompts contain all required keys for ``langs``."""
+    for lang in langs:
+        block = PROMPTS.get(lang)
+        if not block:
+            return False
+        for key in REQUIRED_KEYS:
+            if key not in block:
+                return False
+    return True
+
+
 def detect_prompt_key(fields: List[str]) -> str:
     """Return the prompt key based on Anki model fields."""
     if all(k in fields for k in ["FrontText", "BackText", "Image", "GrammarTable"]):
@@ -108,9 +164,9 @@ DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generati
 DEFAULT_IMAGE_TEMPLATE = "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
 DEFAULT_TRANSLATION_SYSTEM = "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
 
-IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
-IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
-TRANSLATION_SYSTEM_PROMPT = _get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
+IMAGE_PROMPT_SYSTEM = get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
+IMAGE_PROMPT_TEMPLATE = get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
+TRANSLATION_SYSTEM_PROMPT = get_prompt("translation", "system_prompt") or DEFAULT_TRANSLATION_SYSTEM
 
 REQUEST_COUNT = 0
 
@@ -123,11 +179,11 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
     prompt_key = detect_prompt_key(MODEL_FIELDS)
-    prompt_template = _get_prompt(lang, prompt_key)
+    prompt_template = get_prompt(lang, prompt_key)
     if not prompt_template:
         logger.error("Prompt key '%s' not found for language '%s'", prompt_key, lang)
         return None
-    system_prompt = _get_prompt(lang, "system_prompt")
+    system_prompt = get_prompt(lang, "system_prompt")
 
     if not system_prompt:
         logger.error("Prompts for language '%s' not found", lang)

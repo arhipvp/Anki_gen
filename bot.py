@@ -17,6 +17,7 @@ from generator import (
     generate_card,
     generate_image_prompt,
     generate_translation_card,
+    reload_prompts,
     RateLimitException,
 )
 import anki_client
@@ -73,6 +74,11 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("\u2705 Anki подключен")
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)
+
+
+async def reload_prompts_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    reload_prompts()
+    await update.message.reply_text("\U0001F504 Prompts reloaded")
 
 
 async def send_card_message(
@@ -453,6 +459,7 @@ def main() -> None:
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("check_anki", check_anki))
+    application.add_handler(CommandHandler("reload_prompts", reload_prompts_cmd))
     application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
     application.add_handler(CallbackQueryHandler(handle_card_action))
