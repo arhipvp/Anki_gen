@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from functools import wraps
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
 from telegram.ext import (
+    Application,
     ApplicationBuilder,
     CommandHandler,
     MessageHandler,
@@ -760,7 +761,7 @@ async def prompt_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 # ────────────────────────────── #
 
 
-async def run_bot() -> None:
+async def run_bot() -> Application:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
 
@@ -782,13 +783,6 @@ async def run_bot() -> None:
         BotCommand("reload_prompts", "Перезагрузить промпты"),
     ]
     await application.bot.set_my_commands(commands)
-
-    # asyncio.run() closes the event loop, so recreate one for run_polling
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
 
     # Базовые команды
     application.add_handler(CommandHandler("start", start))
@@ -832,8 +826,9 @@ async def run_bot() -> None:
         CallbackQueryHandler(handle_prompt_menu_callback, pattern="^menu")
     )
 
-    await application.run_polling()
+    return application
 
 
 if __name__ == "__main__":
-    asyncio.run(run_bot())
+    app = asyncio.run(run_bot())
+    app.run_polling()

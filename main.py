@@ -65,4 +65,5 @@ if __name__ == "__main__":
     prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
     pm = PromptManager(prompts_path)
     bot_init(pm)
-    asyncio.run(run_bot())
+    app = asyncio.run(run_bot())
+    app.run_polling()
