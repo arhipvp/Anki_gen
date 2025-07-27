@@ -38,7 +38,7 @@ def _load_prompts() -> Dict[str, Dict[str, str]]:
 PROMPTS = _load_prompts()
 
 MODEL_FIELDS: List[str] = get_model_fields()
-LLM_FIELDS: List[str] = ["FrontText", "BackText", "GrammarTable"]
+LLM_FIELDS: List[str] = ["FrontText", "BackText", "GrammarTable", "Image"]
 LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
 
 
@@ -61,6 +61,19 @@ def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
     if not grammar_field:
         grammar_field = model_fields[-1]
     mapping["GrammarTable"] = grammar_field
+
+    # Map image-related field if present
+    image_field = next(
+        (
+            f
+            for f in model_fields
+            if any(x in f.lower() for x in ["image", "img", "picture"])
+        ),
+        None,
+    )
+    if not image_field:
+        image_field = model_fields[-1]
+    mapping["Image"] = image_field
     return mapping
 
 
@@ -76,7 +89,9 @@ def _get_prompt(lang: str, key: str) -> Optional[str]:
 
 def detect_prompt_key(fields: List[str]) -> str:
     """Return the prompt key based on Anki model fields."""
-    if "artikel_d" in fields and "plural_d" in fields:
+    if all(k in fields for k in ["FrontText", "BackText", "Image", "GrammarTable"]):
+        key = "prompt_rich_card"
+    elif "artikel_d" in fields and "plural_d" in fields:
         key = "prompt_noun_card"
     elif "base_d" in fields and "base_e" in fields:
         key = "prompt_basic_translation"
