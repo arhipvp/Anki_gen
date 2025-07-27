@@ -83,6 +83,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
+    logger.debug("LLM request messages (%s): %s", prompt_key, messages)
 
     try:
         REQUEST_COUNT += 1
@@ -94,7 +95,11 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
 
-        parsed = json.loads(content)
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError as exc:
+            logger.error("JSON decode error: %s", exc)
+            return None
         logger.debug(f"Parsed LLM result: {parsed}")
 
         if prompt_key == "prompt_noun_card":
@@ -140,6 +145,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
             mapped[anki_key] = str(value)
 
+        logger.info("Valid card generated: %s", mapped)
         return mapped
 
     except RateLimitError as rl_exc:
