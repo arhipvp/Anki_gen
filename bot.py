@@ -769,6 +769,13 @@ def main() -> None:
     global MODEL_FIELDS
     MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
 
+    # Ensure an event loop is available for Application.run_polling().
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
     application = ApplicationBuilder().token(TOKEN).build()
 
     # Setup command menu for Telegram clients
