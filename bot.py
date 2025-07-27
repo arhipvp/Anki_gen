@@ -283,7 +283,9 @@ async def process_word(
     logger.info("Generated card: %s", card)
 
     if not card:
-        logger.warning("Card is None. Likely due to API error.")
+        logger.error(
+            "Card generation failed \u2014 possible missing field or malformed JSON from LLM."
+        )
         await update.message.reply_text(
             "\u26a0\ufe0f Не удалось создать карточку. Возможно, превышен лимит OpenAI API."
         )
@@ -542,6 +544,9 @@ async def handle_card_action(
             await _edit_message(query, RATE_LIMIT_MESSAGE)
             return
         if not new_card:
+            logger.error(
+                "Card generation failed \u2014 possible missing field or malformed JSON from LLM."
+            )
             await _edit_message(
                 query,
                 "\u26a0\ufe0f Не удалось создать карточку. Попробуйте снова.",
