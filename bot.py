@@ -639,7 +639,10 @@ async def handle_settings_callback(
         return
     if action == "show":
         keyboard = [
-            [InlineKeyboardButton("✏️ Изменить", callback_data=f"edit|{lang}|{key}")]
+            [
+                InlineKeyboardButton("✏️ Изменить", callback_data=f"edit|{lang}|{key}"),
+                InlineKeyboardButton("🗑️ Удалить", callback_data=f"delete|{lang}|{key}"),
+            ]
         ]
         await _edit_message(query, text, InlineKeyboardMarkup(keyboard))
     elif action == "edit":
@@ -647,6 +650,9 @@ async def handle_settings_callback(
         context.user_data["prompt_key"] = key
         context.user_data["awaiting_prompt_edit"] = True
         await _edit_message(query, f"Отправьте новый текст для {lang}.{key}")
+    elif action == "delete":
+        PROMPT_MANAGER.delete(lang, key)
+        await _edit_message(query, "✅ Промпт удалён")
 
 
 @admin_only
@@ -756,7 +762,7 @@ def main() -> None:
         CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel)$")
     )
     application.add_handler(
-        CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit)")
+        CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit|delete)")
     )
     application.add_handler(
         CallbackQueryHandler(handle_prompt_menu_callback, pattern="^menu")
