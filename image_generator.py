@@ -4,6 +4,7 @@ import logging
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
@@ -27,6 +28,11 @@ GENAPI_HEIGHT = int(os.getenv("GENAPI_HEIGHT", 480))
 GENAPI_STEPS = int(os.getenv("GENAPI_STEPS", 10))
 GENAPI_GUIDANCE_SCALE = float(os.getenv("GENAPI_GUIDANCE_SCALE", 5.0))
 GENAPI_NUM_IMAGES = int(os.getenv("GENAPI_NUM_IMAGES", 1))
+GENAPI_STATUS_URL = os.getenv(
+    "GENAPI_STATUS_URL", "https://api.gen-api.ru/api/v1/request/get/"
+)
+GENAPI_POLL_DELAY = int(os.getenv("GENAPI_POLL_DELAY", 3))
+GENAPI_MAX_POLLS = int(os.getenv("GENAPI_MAX_POLLS", 20))
 
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -105,6 +111,27 @@ def generate_with_genapi(prompt: str) -> ImageResult:
         except Exception:
             logger.error("Failed to decode GenAPI JSON: %s", resp.text)
             return ImageResult(None, "Invalid JSON")
+
+        # New async API returns request_id
+        if isinstance(data, dict) and "request_id" in data:
+            req_id = data.get("request_id")
+            logger.debug("GenAPI request id: %s", req_id)
+            result = None
+            for _ in range(GENAPI_MAX_POLLS):
+                time.sleep(GENAPI_POLL_DELAY)
+                status = requests.get(
+                    f"{GENAPI_STATUS_URL}{req_id}", headers=headers, timeout=30
+                )
+                status.raise_for_status()
+                result = status.json()
+                logger.debug("GenAPI poll result: %s", result)
+                if result.get("status") == "success":
+                    data = result.get("output", result)
+                    break
+                if result.get("status") == "error":
+                    return ImageResult(None, str(result.get("result")))
+            else:
+                return ImageResult(None, "Timeout")
 
         image_url = None
         if isinstance(data, list) and data:
