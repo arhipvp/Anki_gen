@@ -85,9 +85,9 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
     ]
 
     logger.debug("Prompt key: %s", prompt_key)
-    logger.debug("LLM user prompt:\n%s", user_prompt)
+    logger.debug("Final user prompt:\n%s", user_prompt)
     logger.debug(
-        "LLM request messages:\n%s",
+        "Messages to LLM:\n%s",
         json.dumps(messages, indent=2, ensure_ascii=False),
     )
 
@@ -105,7 +105,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             parsed = json.loads(content)
         except json.JSONDecodeError as exc:
             logger.error("JSON decode error: %s", exc)
-            logger.debug("Invalid JSON content:\n%s", content)
+            logger.debug("Unparsed LLM response:\n%s", content)
             return None
         logger.debug(
             "Parsed LLM result:\n%s",
@@ -134,7 +134,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             if missing:
                 logger.error("Missing fields: %s", missing)
                 logger.debug(
-                    "Parsed but incomplete result:\n%s",
+                    "Parsed LLM response (incomplete):\n%s",
                     json.dumps(parsed, indent=2, ensure_ascii=False),
                 )
                 return None
@@ -160,7 +160,7 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
             mapped[anki_key] = str(value)
 
         logger.info(
-            "\u2705 Valid card generated:\n%s",
+            "✅ Valid card generated:\n%s",
             json.dumps(mapped, indent=2, ensure_ascii=False),
         )
         return mapped
