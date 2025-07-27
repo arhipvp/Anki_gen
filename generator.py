@@ -226,7 +226,12 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
+    logger.info(
+        "Starting card generation for word '%s' in lang '%s'", word, lang
+    )
+
     prompt_key = detect_prompt_key(MODEL_FIELDS)
+    logger.info("Detected prompt key: %s", prompt_key)
     prompt_template = get_prompt(lang, prompt_key)
     system_prompt = get_prompt(lang, "system_prompt")
 
@@ -239,19 +244,19 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
         + f" Верни плоский JSON с полями: {LLM_FIELDS_CSV}, где значения — строки. "
         "Не используй вложенные объекты."
     )
-    logger.info("System prompt: %s", system_prompt)
-    logger.info("Final prompt: %s", user_prompt)
-
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
+    logger.debug("System prompt: %s", system_prompt)
+    logger.debug("User prompt: %s", user_prompt)
+    logger.debug("Messages: %s", messages)
 
     try:
         REQUEST_COUNT += 1
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
         content = response.choices[0].message.content.strip()
-        logger.info("Raw LLM response: %s", content)
+        logger.debug("Raw LLM response: %s", content)
 
         # убрать ``` и ```json
         if content.startswith("```"):
@@ -262,8 +267,9 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
         mapped: Dict[str, str] = {}
         for llm_key, anki_key in FIELD_MAPPING.items():
-            value = parsed.get(llm_key)
-            if value is None:
+            try:
+                value = parsed[llm_key]
+            except KeyError:
                 logger.error("Field '%s' missing in LLM response", llm_key)
                 return None
 
@@ -299,6 +305,9 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
     """LLM-перевод текста."""
+    logger.info(
+        "Translating text from '%s' to '%s'", source_lang, target_lang
+    )
     system_prompt = _translation_system().format(
         source_lang=source_lang, target_lang=target_lang
     )
@@ -306,6 +315,8 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": text},
     ]
+    logger.debug("Translation system prompt: %s", system_prompt)
+    logger.debug("Translation messages: %s", messages)
 
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
@@ -350,11 +361,17 @@ def generate_image_prompt(word: str, lang: str) -> str:
     if not word:
         return word
 
+    logger.info("Generating image prompt for word '%s'", word)
+
     user_prompt = _image_template().format(word=word.strip(), lang=lang)
+    system_prompt = _image_system()
     messages = [
-        {"role": "system", "content": _image_system()},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
+    logger.debug("Image system prompt: %s", system_prompt)
+    logger.debug("Image user prompt: %s", user_prompt)
+    logger.debug("Image messages: %s", messages)
 
     try:
         response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
