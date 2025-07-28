@@ -11,10 +11,10 @@ class DummyMessage:
         self.caption = ""
         self.photo = None
 
-    async def reply_text(self, text, reply_markup=None):
+    async def reply_text(self, text, reply_markup=None, parse_mode=None):
         self.sent.append(text)
 
-    async def reply_photo(self, photo, caption="", reply_markup=None):
+    async def reply_photo(self, photo, caption="", reply_markup=None, parse_mode=None):
         self.photo = photo
         self.caption = caption
         self.sent.append(caption)
@@ -36,11 +36,11 @@ class DummyQuery:
         self.caption_edited = False
         self.text_edited = False
 
-    async def edit_message_text(self, text, reply_markup=None):
+    async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
         self.message.text = text
         self.text_edited = True
 
-    async def edit_message_caption(self, caption, reply_markup=None):
+    async def edit_message_caption(self, caption, reply_markup=None, parse_mode=None):
         self.message.caption = caption
         self.caption_edited = True
 

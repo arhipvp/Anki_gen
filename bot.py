@@ -5,7 +5,13 @@ import asyncio
 from pathlib import Path
 from dotenv import load_dotenv
 from functools import wraps
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    BotCommand,
+    constants,
+)
 from telegram.ext import (
     Application,
     ApplicationBuilder,
@@ -45,6 +51,11 @@ ADMIN_IDS = {
 }
 
 PROMPT_MANAGER: PromptManager | None = None
+
+
+def _md_to_html(text: str) -> str:
+    """Convert simple Markdown bold (**text**) to HTML."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
 
 def admin_only(func):
@@ -237,7 +248,7 @@ async def send_card_message(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
         None,
     )
-    lines = [card.get(f, "") for f in MODEL_FIELDS if f != img_field]
+    lines = [_md_to_html(card.get(f, "")) for f in MODEL_FIELDS if f != img_field]
     message = "\n".join(lines)
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
@@ -263,18 +274,32 @@ async def send_card_message(
                 with open(img_path, "rb") as photo:
                     logger.debug("Sending local image %s", img_path)
                     await target.reply_photo(
-                        photo=photo, caption=message, reply_markup=reply_markup
+                        photo=photo,
+                        caption=message,
+                        reply_markup=reply_markup,
+                        parse_mode=constants.ParseMode.HTML,
                     )
             else:
                 logger.debug("Sending image URL %s", img_path)
                 await target.reply_photo(
-                    photo=img_path, caption=message, reply_markup=reply_markup
+                    photo=img_path,
+                    caption=message,
+                    reply_markup=reply_markup,
+                    parse_mode=constants.ParseMode.HTML,
                 )
         except Exception as exc:
             logger.error("Failed to send image %s: %s", img_path, exc)
-            await target.reply_text(message, reply_markup=reply_markup)
+            await target.reply_text(
+                message,
+                reply_markup=reply_markup,
+                parse_mode=constants.ParseMode.HTML,
+            )
     else:
-        await target.reply_text(message, reply_markup=reply_markup)
+        await target.reply_text(
+            message,
+            reply_markup=reply_markup,
+            parse_mode=constants.ParseMode.HTML,
+        )
 
 
 # ------------- функции обработки слова и изображений ------------- #
@@ -441,6 +466,7 @@ async def process_word(
             ),
             InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
         ],
+        [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     await send_card_message(
@@ -519,6 +545,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 ),
                 InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
             ],
+            [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         await send_card_message(
@@ -690,6 +717,23 @@ async def handle_card_action(
         context.user_data["awaiting_image_prompt"] = True
         await _edit_message(query, "Опиши картинку одним предложением")
 
+    elif action == "noimg" and card:
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+            None,
+        )
+        if img_field:
+            card.pop(img_field, None)
+        context.user_data.pop("image_path", None)
+        if not anki_client.anki_available:
+            await _edit_message(query, ANKI_INSTRUCTION)
+            return
+        if add_note_to_anki(card):
+            await _edit_message(query, "\u2705 Карточка без картинки добавлена в Anki")
+        else:
+            await _edit_message(query, "\u26a0\ufe0f Не удалось добавить карточку в Anki")
+        context.user_data.pop("generated_card", None)
+
     else:
         await _edit_message(query, "\u274c Отменено")
         context.user_data.pop("generated_card", None)
@@ -858,7 +902,7 @@ async def run_bot() -> Application:
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word)
     )
     application.add_handler(
-        CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel)$")
+        CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel|noimg)$")
     )
     application.add_handler(
         CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit|delete)")
