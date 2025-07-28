@@ -1,6 +1,7 @@
 import base64
 import logging
 import os
+import re
 from typing import Dict, List
 
 import requests
@@ -10,6 +11,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+
+def _md_to_html(text: str) -> str:
+    """Convert simple Markdown bold (**text**) to HTML."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
 ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
 ANKI_MODEL_NAME = os.getenv("ANKI_MODEL_NAME", "Basic")
@@ -120,6 +126,8 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
                     value = ""
             elif not value.startswith("<img"):
                 value = f"<img src=\"{value}\" />"
+        else:
+            value = _md_to_html(value)
         fields[name] = value
     note = {
         "deckName": deck_name,
