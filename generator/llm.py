@@ -61,6 +61,14 @@ def _postprocess_grammar(value: str) -> str:
     return value
 
 
+def _ensure_bold(word: str, text: str) -> str:
+    """Wrap the first occurrence of ``word`` in ``text`` with **bold**."""
+    if "**" in text or "<b>" in text:
+        return text
+    pattern = re.compile(re.escape(word), re.IGNORECASE)
+    return pattern.sub(lambda m: f"**{m.group(0)}**", text, count=1)
+
+
 FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
@@ -182,6 +190,10 @@ def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
 
             mapped[anki_key] = value
 
+        for key in (FIELD_MAPPING.get("FrontText"), FIELD_MAPPING.get("BackText")):
+            if key and mapped.get(key):
+                mapped[key] = _ensure_bold(word, mapped[key])
+
         logger.info(
             "✅ Valid card generated:\n%s",
             json.dumps(mapped, indent=2, ensure_ascii=False),
@@ -260,7 +272,8 @@ def generate_translation_card(text: str, source_lang: str, target_lang: str) -> 
         translation,
     )
 
-    return {MODEL_FIELDS[0]: text, MODEL_FIELDS[1]: translation}
+    card = {MODEL_FIELDS[0]: _ensure_bold(text, text), MODEL_FIELDS[1]: translation}
+    return card
 
 
 def generate_image_prompt(word: str, lang: str) -> str:
