@@ -1,0 +1,6 @@
+{
+  "front": ["FrontText"],
+  "back": ["BackText"],
+  "grammar": ["GrammarTable"],
+  "image": ["Image"]
+}

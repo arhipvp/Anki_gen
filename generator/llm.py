@@ -5,6 +5,8 @@ import re
 from typing import Dict, List, Optional
 
 from telegram_logger import notify_admins
+from pathlib import Path
+from functools import lru_cache
 
 import openai
 from openai.error import RateLimitError
@@ -21,6 +23,16 @@ openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 
 REQUEST_COUNT = 0
+
+# Load prompts and field groups once
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+
+with open(ROOT / "group_prompts.json", encoding="utf-8") as f:
+    GROUP_PROMPTS = json.load(f)
+
+with open(ROOT / "field_groups.json", encoding="utf-8") as f:
+    FIELD_GROUPS = json.load(f)
 
 class RateLimitException(Exception):
     """Raised when the LLM API rate limit is exceeded."""
@@ -73,145 +85,81 @@ FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 
-def generate_card(word: str, lang: str) -> Optional[Dict[str, str]]:
-    global MODEL_FIELDS, FIELD_MAPPING, REQUEST_COUNT
+TRUNCATE = 2000
+
+
+def ask_llm_json(prompt: str) -> Dict[str, str]:
+    """Send prompt to LLM and parse JSON response."""
+    logger.info("LLM prompt: %s", prompt)
+    notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
+    response = openai.ChatCompletion.create(
+        model=MODEL_NAME,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    content = response.choices[0].message.content.strip()
+    if content.startswith("```"):
+        content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
+    logger.debug("LLM raw response: %s", content)
+    notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE]}")
+    return json.loads(content)
+
+
+@lru_cache(maxsize=128)
+def detect_part_of_speech(word: str, lang: str) -> str:
+    """Detect part of speech using LLM (cached)."""
+    prompt = (
+        f"Определи часть речи для слова '{word}' на языке {lang}. "
+        "Ответь одним словом: noun, verb или other."
+    )
+    try:
+        resp = openai.ChatCompletion.create(model=MODEL_NAME, messages=[{"role": "user", "content": prompt}])
+        text = resp.choices[0].message.content.strip().lower()
+    except Exception as exc:
+        logger.error("Failed to detect part of speech: %s", exc)
+        return "other"
+    if "noun" in text:
+        return "noun"
+    if "verb" in text:
+        return "verb"
+    return "other"
+
+
+def generate_card(word: str, lang: str) -> Dict[str, str]:
+    """Generate card data using group prompts."""
+    global MODEL_FIELDS
 
     fresh = refresh_model_fields()
     if fresh:
         MODEL_FIELDS = fresh
-        FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    logger.info('Generating card for word "%s"', word)
+    result: Dict[str, str] = {}
 
-    prompt_key = prompts.detect_prompt_key(MODEL_FIELDS)
-    prompt_template = prompts.get_prompt(lang, prompt_key)
-    system_prompt = prompts.get_prompt(lang, "system_prompt")
+    pos = detect_part_of_speech(word, lang)
 
-    if not prompt_template or not system_prompt:
-        logger.error("Prompt '%s' for lang '%s' not found", prompt_key, lang)
-        return None
+    for group, fields in FIELD_GROUPS.items():
+        prompt_key = group if group != "grammar" else f"grammar_{pos}"
+        prompt_tmpl = GROUP_PROMPTS.get(prompt_key)
+        if not prompt_tmpl:
+            raise ValueError(f"Prompt for group '{prompt_key}' not found")
+        prompt = prompt_tmpl.format(word=word, lang=lang, target_lang="de")
+        logger.info("Prompt for %s: %s", group, prompt)
+        data = ask_llm_json(prompt)
+        logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
+        result.update(data)
 
-    user_prompt = (
-        prompt_template.format(word=word.strip())
-        + f" Верни плоский JSON с полями: {prompts.LLM_FIELDS_CSV}, где значения — строки. "
-        "Не используй вложенные объекты."
-    )
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_prompt},
-    ]
+    missing = [f for f in MODEL_FIELDS if f not in result]
+    if missing:
+        raise ValueError(f"Missing fields {missing}")
 
-    logger.debug("Prompt key: %s", prompt_key)
-    logger.debug("Final user prompt:\n%s", user_prompt)
-    logger.debug(
-        "Messages to LLM:\n%s",
-        json.dumps(messages, indent=2, ensure_ascii=False),
-    )
-    notify_admins(
-        "\u27A1\uFE0F \u041Eбращение к LLM"
-        f" {MODEL_NAME}:\n"
-        + json.dumps(messages, indent=2, ensure_ascii=False)
-    )
+    for key in ("FrontText", "BackText"):
+        if key in result:
+            result[key] = _ensure_bold(word, result[key])
 
-    try:
-        REQUEST_COUNT += 1
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
-        content = response.choices[0].message.content.strip()
+    if "GrammarTable" in result:
+        result["GrammarTable"] = _postprocess_grammar(result["GrammarTable"])
 
-        logger.debug("Raw LLM response:\n%s", content)
-        notify_admins(
-            "\u2B05\uFE0F \u041Eтвет LLM"
-            f" {MODEL_NAME}:\n" + content
-        )
+    return result
 
-        if content.startswith("```"):
-            content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
-
-        try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError as exc:
-            logger.error("JSON decode error: %s", exc)
-            logger.debug("Unparsed LLM response:\n%s", content)
-            return None
-        logger.debug(
-            "Parsed LLM result:\n%s",
-            json.dumps(parsed, indent=2, ensure_ascii=False),
-        )
-
-        if prompt_key == "prompt_noun_card":
-            required_fields = [
-                "base_d",
-                "artikel_d",
-                "plural_d",
-                "base_e",
-                "full_d",
-                "s1",
-                "s1e",
-                "s2",
-                "s2e",
-                "s3",
-                "s3e",
-                "base_a",
-                "s1a",
-                "s2a",
-                "s3a",
-            ]
-            missing = [f for f in required_fields if f not in parsed]
-            if missing:
-                logger.error("Missing fields: %s", missing)
-                logger.debug(
-                    "Parsed LLM response (incomplete):\n%s",
-                    json.dumps(parsed, indent=2, ensure_ascii=False),
-                )
-                return None
-
-        mapped: Dict[str, str] = {}
-        for llm_key, anki_key in FIELD_MAPPING.items():
-            try:
-                value = parsed[llm_key]
-            except KeyError:
-                logger.error("Field '%s' missing in LLM response", llm_key)
-                return None
-
-            if isinstance(value, str) and value.strip().startswith("{"):
-                try:
-                    nested = json.loads(value)
-                    if isinstance(nested, dict):
-                        value = "\n".join(f"{k}: {v}" for k, v in nested.items())
-                except Exception:
-                    pass
-            elif isinstance(value, dict):
-                value = next(iter(value.values()), "")
-
-            value = str(value)
-            if anki_key == "GrammarTable":
-                value = _postprocess_grammar(value)
-                logger.debug("Final GrammarTable: %s", value[:150])
-
-            mapped[anki_key] = value
-
-        for key in (FIELD_MAPPING.get("FrontText"), FIELD_MAPPING.get("BackText")):
-            if key and mapped.get(key):
-                mapped[key] = _ensure_bold(word, mapped[key])
-
-        logger.info(
-            "✅ Valid card generated:\n%s",
-            json.dumps(mapped, indent=2, ensure_ascii=False),
-        )
-        return mapped
-
-    except RateLimitError as rl_exc:
-        logger.warning("Rate limit (%s) after %s requests", MODEL_NAME, REQUEST_COUNT)
-        raise RateLimitException(str(rl_exc)) from rl_exc
-    except openai.error.OpenAIError as api_exc:
-        status = getattr(api_exc, "http_status", "n/a")
-        if status == 429 or "rate limit" in str(api_exc).lower():
-            raise RateLimitException(str(api_exc)) from api_exc
-        logger.error("OpenAI API error %s: %s", status, api_exc)
-        return None
-    except Exception as exc:
-        logger.error("Failed to generate or parse card: %s", exc)
-        return None
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:

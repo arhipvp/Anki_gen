@@ -1,0 +1,7 @@
+{
+  "front": "Составь {lang} предложение минимум из пяти слов со словом \"{word}\", выделив его **жирным**. Верни JSON {{ \"FrontText\": \"...\" }}",
+  "back": "Переведи это предложение на {target_lang}. Верни JSON {{ \"BackText\": \"...\" }}",
+  "grammar_noun": "Для существительного создай HTML-таблицу артиклей вида: <table><tr><th></th><th>der</th><th>ein</th></tr><tr><td>Nominativ</td><td>der Apfel</td><td>ein Apfel</td></tr><tr><td>Akkusativ</td><td>den Apfel</td><td>einen Apfel</td></tr><tr><td>Dativ</td><td>dem Apfel</td><td>einem Apfel</td></tr></table>. Верни JSON {{ \"GrammarTable\": \"...\" }}",
+  "grammar_verb": "Для глагола перечисли формы Infinitiv, Präteritum и Partizip II в виде HTML-списка. Верни JSON {{ \"GrammarTable\": \"...\" }}",
+  "image": "Опиши изображение для этого слова по-английски одной строкой. Верни JSON {{ \"Image\": \"...\" }}"
+}
