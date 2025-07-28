@@ -86,28 +86,68 @@ logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
 
 TRUNCATE = 2000
+TRUNCATE_RESPONSE = 1500
+SYSTEM_JSON_ONLY = (
+    "You are an assistant that answers only with raw JSON. No markdown or text outside of JSON."
+)
+
+JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
+
+
+def _extract_json(raw: str) -> Dict[str, str]:
+    """Return the first JSON object found in ``raw``.
+
+    Removes code fences like `````json```.  Raises ``ValueError`` if no JSON
+    object can be extracted.
+    """
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    try:
+        from jsonfinder import jsonfinder
+
+        for _, _, obj in jsonfinder(text, json_only=True):
+            if isinstance(obj, dict):
+                logger.warning("Parsed JSON after fallback regex")
+                return obj
+    except Exception:
+        pass
+
+    match = JSON_RE.search(text)
+    if match:
+        logger.warning("Parsed JSON after fallback regex")
+        return json.loads(match.group(0))
+    raise ValueError("No JSON found")
 
 
 def ask_llm_json(prompt: str) -> Dict[str, str]:
     """Send prompt to LLM and parse JSON response."""
     logger.info("LLM prompt: %s", prompt)
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
-    response = openai.ChatCompletion.create(
-        model=MODEL_NAME,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    content = response.choices[0].message.content.strip()
-    if content.startswith("```"):
-        content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
-    logger.debug("LLM raw response: %s", content)
-    notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE]}")
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError as exc:
-        logger.error("Failed to parse JSON: %s", exc)
-        logger.debug("LLM response content: %s", content)
-        notify_admins("\u274C \u041Eшибка JSON", content)
-        raise
+
+    messages = [
+        {"role": "system", "content": SYSTEM_JSON_ONLY},
+        {"role": "user", "content": prompt},
+    ]
+
+    for attempt in range(2):
+        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        content = response.choices[0].message.content.strip()
+        logger.debug("LLM raw response: %s", content)
+        notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE_RESPONSE]}")
+        try:
+            return _extract_json(content)
+        except ValueError:
+            if attempt == 0:
+                messages[1]["content"] += "\nОтветь снова, только JSON, без пояснений."
+                continue
+            logger.error("Failed to parse JSON after retry")
+            logger.debug("LLM response content: %s", content)
+            notify_admins("\u274C \u041Eшибка JSON", content[:TRUNCATE_RESPONSE])
+            raise
 
 
 @lru_cache(maxsize=128)
