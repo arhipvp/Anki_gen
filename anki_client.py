@@ -73,7 +73,8 @@ def refresh_model_fields() -> List[str]:
     global MODEL_FIELDS
     fields = _fetch_model_fields()
     if fields:
-        MODEL_FIELDS = fields
+        # mutate in place so references stay valid
+        MODEL_FIELDS[:] = fields
     return MODEL_FIELDS
 
 
@@ -176,6 +177,4 @@ def sync_anki() -> bool:
         logger.error("Failed to sync Anki: %s", exc)
         return False
 
-# Run initial connectivity check after all functions are defined
-check_anki_connect()
 
