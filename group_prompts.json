@@ -1,6 +1,6 @@
 {
   "front": "Составь связное предложение на языке {lang} минимум из пяти слов со словом \"{word}\", выделив его **жирным**. Верни JSON {{ \"FrontText\": \"пример предложения\" }}",
-  "back": "Переведи это предложение на {target_lang}, сохранив выделение **жирным**. Верни JSON {{ \"BackText\": \"пример перевода\" }}",
+  "back": "Переведи предложение \"{front_text}\" на {target_lang}, сохранив выделение **жирным**. Верни JSON {{ \"BackText\": \"пример перевода\" }}",
   "grammar_noun": "Для существительного создай HTML-таблицу артиклей вида: <table><tr><th></th><th>der</th><th>ein</th></tr><tr><td>Nominativ</td><td>der Apfel</td><td>ein Apfel</td></tr><tr><td>Akkusativ</td><td>den Apfel</td><td>einen Apfel</td></tr><tr><td>Dativ</td><td>dem Apfel</td><td>einem Apfel</td></tr></table>. Верни JSON {{ \"GrammarTable\": \"HTML-таблица\" }}",
   "grammar_verb": "Для глагола перечисли формы Infinitiv, Präteritum и Partizip II в виде HTML-списка. Верни JSON {{ \"GrammarTable\": \"HTML-список\" }}",
   "image": "Опиши изображение для этого слова по-английски одной строкой (не более 12 слов), где центральный объект — это слово. Верни JSON {{ \"Image\": \"краткое описание\" }}"
