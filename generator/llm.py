@@ -182,12 +182,23 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
     pos = detect_part_of_speech(word, lang)
 
+    target_lang = "ru" if lang == "de" else "de"
+
     for group, fields in FIELD_GROUPS.items():
-        prompt_key = group if group != "grammar" else f"grammar_{pos}"
+        if group == "grammar":
+            if pos == "noun":
+                prompt_key = "grammar_noun"
+            elif pos == "verb":
+                prompt_key = "grammar_verb"
+            else:
+                result["GrammarTable"] = ""
+                continue
+        else:
+            prompt_key = group
         prompt_tmpl = GROUP_PROMPTS.get(prompt_key)
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
-        prompt = prompt_tmpl.format(word=word, lang=lang, target_lang="de")
+        prompt = prompt_tmpl.format(word=word, lang=lang, target_lang=target_lang)
         logger.info("Prompt for %s: %s", group, prompt)
         data = ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
@@ -197,9 +208,8 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
     if missing:
         raise ValueError(f"Missing fields {missing}")
 
-    for key in ("FrontText", "BackText"):
-        if key in result:
-            result[key] = _ensure_bold(word, result[key])
+    if "FrontText" in result:
+        result["FrontText"] = _ensure_bold(word, result["FrontText"])
 
     if "GrammarTable" in result:
         result["GrammarTable"] = _postprocess_grammar(result["GrammarTable"])
