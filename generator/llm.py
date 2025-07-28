@@ -101,7 +101,13 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
         content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.DOTALL).strip()
     logger.debug("LLM raw response: %s", content)
     notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE]}")
-    return json.loads(content)
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError as exc:
+        logger.error("Failed to parse JSON: %s", exc)
+        logger.debug("LLM response content: %s", content)
+        notify_admins("\u274C \u041Eшибка JSON", content)
+        raise
 
 
 @lru_cache(maxsize=128)
