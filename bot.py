@@ -53,9 +53,15 @@ ADMIN_IDS = {
 PROMPT_MANAGER: PromptManager | None = None
 
 
+def _sanitize_html(text: str) -> str:
+    """Remove HTML tags unsupported by Telegram."""
+    return re.sub(r"</?(?:div|table|tr|td|span)[^>]*>", "", text, flags=re.IGNORECASE)
+
+
 def _md_to_html(text: str) -> str:
     """Convert simple Markdown bold (**text**) to HTML."""
-    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    return _sanitize_html(html)
 
 
 def admin_only(func):
@@ -252,6 +258,7 @@ async def send_card_message(
     message = "\n".join(lines)
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
+    message = _sanitize_html(message)
 
     img_path = None
     if img_field and card.get(img_field):
