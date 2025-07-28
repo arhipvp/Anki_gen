@@ -123,3 +123,7 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
     await bot.send_card_message(msg, card, reply_markup=None)
     assert msg.sent
     assert "<div" not in msg.sent[0]
+
+
+def test_clean_caption():
+    assert "<" not in bot.clean_caption("foo<br>bar")

@@ -64,6 +64,13 @@ def _md_to_html(text: str) -> str:
     return _sanitize_html(html)
 
 
+def clean_caption(text: str) -> str:
+    """Заменяет <br> → \n, убирает другие HTML-теги."""
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", "", text)
+    return text
+
+
 def admin_only(func):
     @wraps(func)
     async def wrapper(
@@ -260,6 +267,15 @@ async def send_card_message(
         message = f"\u26a0\ufe0f {error}\n\n" + message
     message = _sanitize_html(message)
 
+    # caption with only front and back fields
+    front_field = MODEL_FIELDS[0] if MODEL_FIELDS else next(iter(card.keys()))
+    back_field = MODEL_FIELDS[1] if len(MODEL_FIELDS) > 1 else front_field
+    front_text = str(card.get(front_field, ""))
+    back_text = str(card.get(back_field, ""))
+    caption_raw = f"{front_text}\n\n{back_text}"
+    caption = clean_caption(caption_raw)[:1024]
+    logger.debug("Photo caption (clean): %s", caption[:200])
+
     img_path = None
     if img_field and card.get(img_field):
         img_path = card[img_field]
@@ -282,17 +298,17 @@ async def send_card_message(
                     logger.debug("Sending local image %s", img_path)
                     await target.reply_photo(
                         photo=photo,
-                        caption=message,
+                        caption=caption,
                         reply_markup=reply_markup,
-                        parse_mode=constants.ParseMode.HTML,
+                        parse_mode=None,
                     )
             else:
                 logger.debug("Sending image URL %s", img_path)
                 await target.reply_photo(
                     photo=img_path,
-                    caption=message,
+                    caption=caption,
                     reply_markup=reply_markup,
-                    parse_mode=constants.ParseMode.HTML,
+                    parse_mode=None,
                 )
         except Exception as exc:
             logger.error("Failed to send image %s: %s", img_path, exc)
