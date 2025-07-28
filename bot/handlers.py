@@ -1,250 +1,18 @@
-import logging
 import os
 import re
-import asyncio
 from pathlib import Path
-from dotenv import load_dotenv
-from functools import wraps
-from telegram import (
-    Update,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    BotCommand,
-    constants,
-)
-from telegram.ext import (
-    Application,
-    ApplicationBuilder,
-    CommandHandler,
-    MessageHandler,
-    CallbackQueryHandler,
-    ConversationHandler,
-    ContextTypes,
-    filters,
-)
-
-from generator import (
-    generate_card,
-    generate_image_prompt,
-    generate_translation_card,
-    reload_prompts as generator_reload_prompts,
-    RateLimitException,
-    init as generator_init,
-)
-from config import OPTIONAL_FIELD_PATTERNS
-from prompt_manager import PromptManager
-import anki_client
-from anki_client import (
-    add_note_to_anki,
-    check_anki_connect,
-    refresh_model_fields,
-    store_media_file,
-)
+import logging
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, constants
+from telegram.ext import ContextTypes
+from bot import RateLimitException
 from image_generator import generate_image
+from config import OPTIONAL_FIELD_PATTERNS
+from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTRUCTION
+import bot as bot_pkg
+from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, clean_caption, edit_message as _edit_message
 
-load_dotenv()
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
-ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
-ADMIN_IDS = {
-    int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
-}
-
-PROMPT_MANAGER: PromptManager | None = None
-
-
-def _sanitize_html(text: str) -> str:
-    """Remove HTML tags unsupported by Telegram."""
-    return re.sub(r"</?(?:div|table|tr|td|span)[^>]*>", "", text, flags=re.IGNORECASE)
-
-
-def _md_to_html(text: str) -> str:
-    """Convert simple Markdown bold (**text**) to HTML."""
-    html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
-    return _sanitize_html(html)
-
-
-def clean_caption(text: str) -> str:
-    """Заменяет <br> → \n, убирает другие HTML-теги."""
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", "", text)
-    return text
-
-
-def admin_only(func):
-    @wraps(func)
-    async def wrapper(
-        update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs
-    ):
-        user_id = update.effective_user.id if update.effective_user else None
-        if user_id not in ADMIN_IDS:
-            return
-        return await func(update, context, *args, **kwargs)
-
-    return wrapper
-
-
-def init(prompt_manager: PromptManager) -> None:
-    global PROMPT_MANAGER
-    PROMPT_MANAGER = prompt_manager
-    generator_init(prompt_manager)
-
-
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-MODEL_FIELDS = anki_client.get_model_fields()
-RATE_LIMIT_MESSAGE = (
-    "\U0001f6d1 Превышен лимит запросов к модели. "
-    "Попробуйте повторить запрос позднее."
-)
 
-ANKI_INSTRUCTION = (
-    "\U0001f6d1 Anki не подключен\n\n"
-    "Не удалось подключиться к Anki через AnkiConnect.\n\n"
-    "\U0001f4cc Убедитесь, что:\n"
-    "- Anki запущен\n"
-    "- Установлен AnkiConnect\n"
-    "- В настройках Anki включено разрешение на API (порт 8765)\n\n"
-    "Перезапустите Anki и повторите попытку."
-)
-
-
-async def _edit_message(
-    query, text: str, reply_markup: InlineKeyboardMarkup | None = None
-) -> None:
-    """Edit the callback message regardless of its type."""
-    if query.message and query.message.photo:
-        await query.edit_message_caption(text, reply_markup=reply_markup)
-    else:
-        await query.edit_message_text(text, reply_markup=reply_markup)
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    logger.info("/start command from %s", update.effective_user.id if update.effective_user else "unknown")
-    await update.message.reply_text(
-        "Отправь мне одно слово, и я сгенерирую карточку ANKI"
-    )
-
-
-async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    logger.info("/check_anki command from %s", update.effective_user.id if update.effective_user else "unknown")
-    if anki_client.check_anki_connect():
-        global MODEL_FIELDS
-        MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
-        await update.message.reply_text("\u2705 Anki подключен")
-    else:
-        await update.message.reply_text(ANKI_INSTRUCTION)
-
-
-async def menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Show available bot commands."""
-    logger.info("/menu command from %s", update.effective_user.id if update.effective_user else "unknown")
-    commands = [
-        "/check_anki - проверить Anki",
-        "/prompts - список промптов",
-        "/settings - редактирование промптов",
-        "/prompt_menu - меню промптов",
-        "/reload_prompts - перечитать prompts.json",
-    ]
-    await update.message.reply_text("\n".join(commands))
-
-
-# ────────────────────────────── #
-#  Админ-команды для промптов    #
-# ────────────────────────────── #
-
-
-@admin_only
-async def list_prompts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not PROMPT_MANAGER:
-        await update.message.reply_text("Prompt manager not initialized")
-        return
-    logger.info("/prompts command from %s", update.effective_user.id if update.effective_user else "unknown")
-    data = PROMPT_MANAGER.list_langs()
-    lines = [f"{lang}: {', '.join(keys)}" for lang, keys in data.items()]
-    await update.message.reply_text("\n".join(lines) if lines else "Нет промптов")
-
-
-@admin_only
-async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not PROMPT_MANAGER:
-        await update.message.reply_text("Prompt manager not initialized")
-        return
-    logger.info("/settings command from %s", update.effective_user.id if update.effective_user else "unknown")
-    data = PROMPT_MANAGER.list_langs()
-    buttons = []
-    for lang, keys in data.items():
-        for key in keys:
-            buttons.append(
-                [
-                    InlineKeyboardButton(
-                        f"{lang}.{key}", callback_data=f"show|{lang}|{key}"
-                    )
-                ]
-            )
-    markup = InlineKeyboardMarkup(buttons) if buttons else None
-    await update.message.reply_text(
-        "Выберите промпт для просмотра/редактирования:", reply_markup=markup
-    )
-
-
-@admin_only
-async def prompt_menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Show languages for prompt selection."""
-    if not PROMPT_MANAGER:
-        await update.message.reply_text("Prompt manager not initialized")
-        return
-    logger.info("/prompt_menu command from %s", update.effective_user.id if update.effective_user else "unknown")
-    langs = list(PROMPT_MANAGER.list_langs().keys())
-    buttons = [[InlineKeyboardButton(lang, callback_data=f"menu|{lang}")] for lang in langs]
-    markup = InlineKeyboardMarkup(buttons) if buttons else None
-    await update.message.reply_text("Выберите язык:", reply_markup=markup)
-
-
-@admin_only
-async def get_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not PROMPT_MANAGER:
-        return
-    logger.info("/prompt_get from %s", update.effective_user.id if update.effective_user else "unknown")
-    try:
-        lang, key = context.args[0], context.args[1]
-    except Exception:
-        await update.message.reply_text("Использование: /prompt_get <lang> <key>")
-        return
-    text = PROMPT_MANAGER.get(lang, key)
-    await update.message.reply_text(text or "Не найдено")
-
-
-@admin_only
-async def del_prompt_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not PROMPT_MANAGER:
-        return
-    logger.info("/prompt_del from %s", update.effective_user.id if update.effective_user else "unknown")
-    try:
-        lang, key = context.args[0], context.args[1]
-    except Exception:
-        await update.message.reply_text("Использование: /prompt_del <lang> <key>")
-        return
-    PROMPT_MANAGER.delete(lang, key)
-    await update.message.reply_text("✅ Промпт удалён")
-
-
-@admin_only
-async def reload_prompts_cmd(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """
-    Перечитывает prompts.json с диска и обновляет кэш как в PromptManager,
-    так и в генераторе.
-    """
-    if PROMPT_MANAGER:
-        PROMPT_MANAGER._load()
-    logger.info("Prompts reloaded via command")
-    generator_reload_prompts()
-    await update.message.reply_text("\U0001f504 Prompts reloaded")
-
-
-# ────────────────────────────── #
 #        Генерация карточек      #
 # ────────────────────────────── #
 
@@ -349,14 +117,14 @@ async def process_word(
     if is_phrase:
         target_lang = "de" if lang == "ru" else "ru"
         try:
-            card = generate_translation_card(word, lang, target_lang)
+            card = bot_pkg.generate_translation_card(word, lang, target_lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit: %s", exc)
             await update.message.reply_text(RATE_LIMIT_MESSAGE)
             return
     else:
         try:
-            card = generate_card(word, lang)
+            card = bot_pkg.generate_card(word, lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit: %s", exc)
             await update.message.reply_text(RATE_LIMIT_MESSAGE)
@@ -399,7 +167,7 @@ async def process_word(
         context.user_data.pop("img_error", None)
     elif ENABLE_IMAGES and card:
         logger.info("Requesting AI image for '%s' (%s)", word, lang)
-        img_prompt = generate_image_prompt(word, lang)
+        img_prompt = bot_pkg.generate_image_prompt(word, lang)
         logger.debug("Image prompt: %s", img_prompt)
         img_result = generate_image(img_prompt)
         logger.debug("Image generation result: %s", img_result)
@@ -508,10 +276,10 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         context.user_data.pop("awaiting_prompt_edit", None)
         lang = context.user_data.get("prompt_lang")
         key = context.user_data.get("prompt_key")
-        if not PROMPT_MANAGER or not lang or not key:
+        if not bot_pkg.PROMPT_MANAGER or not lang or not key:
             await update.message.reply_text("Ошибка")
             return
-        PROMPT_MANAGER.set(lang, key, text)
+        bot_pkg.PROMPT_MANAGER.set(lang, key, text)
         await update.message.reply_text("✅ Сохранено")
         return
     if context.user_data.get("awaiting_image_prompt"):
@@ -642,9 +410,9 @@ async def handle_card_action(
         try:
             if is_phrase:
                 target_lang = "de" if lang == "ru" else "ru"
-                new_card = generate_translation_card(word, lang, target_lang)
+                new_card = bot_pkg.generate_translation_card(word, lang, target_lang)
             else:
-                new_card = generate_card(word, lang)
+                new_card = bot_pkg.generate_card(word, lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit on regen: %s", exc)
             await _edit_message(query, RATE_LIMIT_MESSAGE)
@@ -674,7 +442,7 @@ async def handle_card_action(
             context.user_data.pop("img_error", None)
         elif ENABLE_IMAGES and new_card:
             logger.info("Regenerating image for '%s' (%s)", word, lang)
-            img_prompt = generate_image_prompt(word, lang)
+            img_prompt = bot_pkg.generate_image_prompt(word, lang)
             logger.debug("Image prompt: %s", img_prompt)
             img_result = generate_image(img_prompt)
             logger.debug("Image generation result: %s", img_result)
@@ -761,189 +529,3 @@ async def handle_card_action(
         await _edit_message(query, "\u274c Отменено")
         context.user_data.pop("generated_card", None)
         context.user_data.pop("image_path", None)
-
-
-@admin_only
-async def handle_settings_callback(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    query = update.callback_query
-    logger.info(
-        "handle_settings_callback from %s: %s",
-        update.effective_user.id if update.effective_user else "unknown",
-        query.data,
-    )
-    await query.answer()
-    data = query.data.split("|")
-    if len(data) < 3:
-        return
-    action, lang, key = data
-    if not PROMPT_MANAGER:
-        await _edit_message(query, "Промпт не найден")
-        return
-    text = PROMPT_MANAGER.get(lang, key)
-    if text is None:
-        await _edit_message(query, "Промпт не найден")
-        return
-    if action == "show":
-        keyboard = [
-            [
-                InlineKeyboardButton("✏️ Изменить", callback_data=f"edit|{lang}|{key}"),
-                InlineKeyboardButton("🗑️ Удалить", callback_data=f"delete|{lang}|{key}"),
-            ]
-        ]
-        await _edit_message(query, text, InlineKeyboardMarkup(keyboard))
-    elif action == "edit":
-        context.user_data["prompt_lang"] = lang
-        context.user_data["prompt_key"] = key
-        context.user_data["awaiting_prompt_edit"] = True
-        await _edit_message(query, f"Отправьте новый текст для {lang}.{key}")
-    elif action == "delete":
-        PROMPT_MANAGER.delete(lang, key)
-        await _edit_message(query, "✅ Промпт удалён")
-
-
-@admin_only
-async def handle_prompt_menu_callback(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Handle language selection in /prompt_menu."""
-    query = update.callback_query
-    logger.info(
-        "handle_prompt_menu_callback from %s: %s",
-        update.effective_user.id if update.effective_user else "unknown",
-        query.data,
-    )
-    await query.answer()
-    parts = query.data.split("|")
-    if len(parts) < 2:
-        return
-    _, lang = parts[0], parts[1]
-    if not PROMPT_MANAGER:
-        await _edit_message(query, "Промпт не найден")
-        return
-    data = PROMPT_MANAGER.list_langs()
-    keys = data.get(lang, [])
-    buttons = [[InlineKeyboardButton(k, callback_data=f"show|{lang}|{k}")] for k in keys]
-    markup = InlineKeyboardMarkup(buttons) if buttons else None
-    await _edit_message(query, f"{lang}:", markup)
-
-
-# ────────────────────────────── #
-#            ConvHandler         #
-# ────────────────────────────── #
-
-CHOOSING, TYPING, SAVED = range(3)
-
-
-@admin_only
-async def prompt_conv_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.message.reply_text("Укажите <lang> <key>")
-    return CHOOSING
-
-
-async def prompt_choose(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    parts = update.message.text.split()
-    if len(parts) < 2:
-        await update.message.reply_text("Формат: <lang> <key>")
-        return CHOOSING
-    context.user_data["prompt_lang"] = parts[0]
-    context.user_data["prompt_key"] = parts[1]
-    await update.message.reply_text("Отправьте текст промпта")
-    return TYPING
-
-
-async def prompt_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    lang = context.user_data.get("prompt_lang")
-    key = context.user_data.get("prompt_key")
-    if not lang or not key or not PROMPT_MANAGER:
-        await update.message.reply_text("Ошибка")
-        return ConversationHandler.END
-    PROMPT_MANAGER.set(lang, key, update.message.text)
-    await update.message.reply_text("✅ Промпт сохранён")
-    return ConversationHandler.END
-
-
-# ────────────────────────────── #
-#              main()            #
-# ────────────────────────────── #
-
-
-async def run_bot() -> Application:
-    if not TOKEN:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
-
-    # Проверка Anki
-    check_anki_connect()
-    global MODEL_FIELDS
-    MODEL_FIELDS = refresh_model_fields() or MODEL_FIELDS
-
-    application = ApplicationBuilder().token(TOKEN).build()
-
-    # Setup command menu for Telegram clients
-    commands = [
-        BotCommand("start", "Начать работу"),
-        BotCommand("menu", "Меню команд"),
-        BotCommand("check_anki", "Проверить Anki"),
-        BotCommand("prompts", "Список промптов"),
-        BotCommand("settings", "Настройки промптов"),
-        BotCommand("prompt_menu", "Меню промптов"),
-        BotCommand("reload_prompts", "Перезагрузить промпты"),
-    ]
-    await application.bot.set_my_commands(commands)
-
-    # Базовые команды
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(CommandHandler("check_anki", check_anki))
-
-    # Админ-команды для работы с промптами
-    conv = ConversationHandler(
-        entry_points=[
-            CommandHandler("prompt_edit", prompt_conv_start),
-            CommandHandler("prompt_new", prompt_conv_start),
-        ],
-        states={
-            CHOOSING: [MessageHandler(filters.TEXT & ~filters.COMMAND, prompt_choose)],
-            TYPING: [MessageHandler(filters.TEXT & ~filters.COMMAND, prompt_save)],
-        },
-        fallbacks=[],
-    )
-    application.add_handler(conv)
-    application.add_handler(CommandHandler("prompts", list_prompts))
-    application.add_handler(CommandHandler("settings", settings_cmd))
-    application.add_handler(CommandHandler("prompt_menu", prompt_menu_cmd))
-    application.add_handler(CommandHandler("menu", menu_cmd))
-    application.add_handler(CommandHandler("prompt_get", get_prompt_cmd))
-    application.add_handler(CommandHandler("prompt_del", del_prompt_cmd))
-    application.add_handler(CommandHandler("reload_prompts", reload_prompts_cmd))
-
-    # Карточки / изображения
-    application.add_handler(
-        MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo)
-    )
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word)
-    )
-    application.add_handler(
-        CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel|noimg)$")
-    )
-    application.add_handler(
-        CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit|delete)")
-    )
-    application.add_handler(
-        CallbackQueryHandler(handle_prompt_menu_callback, pattern="^menu")
-    )
-
-    return application
-
-
-async def main() -> None:
-    app = await run_bot()
-    await app.run_polling()
-
-
-if __name__ == "__main__":
-    import nest_asyncio
-
-    nest_asyncio.apply()
-    asyncio.run(main())
