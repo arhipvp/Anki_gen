@@ -183,6 +183,8 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
     pos = detect_part_of_speech(word, lang)
 
     target_lang = "ru" if lang == "de" else "de"
+    lang_names = {"ru": "русский", "de": "немецкий"}
+    target_lang_display = lang_names.get(target_lang, target_lang)
 
     for group, fields in FIELD_GROUPS.items():
         if group == "grammar":
@@ -202,7 +204,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         prompt = prompt_tmpl.format(
             word=word,
             lang=lang,
-            target_lang=target_lang,
+            target_lang=target_lang_display,
             front_text=front_text,
         )
         logger.info("Prompt for %s: %s", group, prompt)
@@ -225,8 +227,11 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
+    lang_names_en = {"ru": "Russian", "de": "German"}
+    source_lang_name = lang_names_en.get(source_lang, source_lang)
+    target_lang_name = lang_names_en.get(target_lang, target_lang)
     system_prompt = prompts._translation_system().format(
-        source_lang=source_lang, target_lang=target_lang
+        source_lang=source_lang_name, target_lang=target_lang_name
     )
     messages = [
         {"role": "system", "content": system_prompt},
