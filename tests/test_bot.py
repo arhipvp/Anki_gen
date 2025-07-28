@@ -113,3 +113,13 @@ async def test_process_phrase_translation(monkeypatch):
     await bot.process_word("это просто тестовая фраза", update, context)
 
     assert context.user_data["generated_card"]["Front"] == "это просто тестовая фраза"
+
+
+@pytest.mark.asyncio
+async def test_send_card_message_sanitizes_html(monkeypatch):
+    monkeypatch.setattr(bot, "MODEL_FIELDS", ["FrontText", "BackText", "Image", "GrammarTable"])
+    msg = DummyMessage()
+    card = {"FrontText": "front", "BackText": "<div>back</div>", "GrammarTable": "", "Image": ""}
+    await bot.send_card_message(msg, card, reply_markup=None)
+    assert msg.sent
+    assert "<div" not in msg.sent[0]
