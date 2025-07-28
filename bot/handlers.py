@@ -10,6 +10,8 @@ from config import OPTIONAL_FIELD_PATTERNS
 from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTRUCTION
 import bot as bot_pkg
 from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, clean_caption, edit_message as _edit_message
+import anki_client
+from anki_client import add_note_to_anki, store_media_file
 
 logger = logging.getLogger(__name__)
 
