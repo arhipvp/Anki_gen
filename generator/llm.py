@@ -198,7 +198,13 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         prompt_tmpl = GROUP_PROMPTS.get(prompt_key)
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
-        prompt = prompt_tmpl.format(word=word, lang=lang, target_lang=target_lang)
+        front_text = result.get("FrontText", "")
+        prompt = prompt_tmpl.format(
+            word=word,
+            lang=lang,
+            target_lang=target_lang,
+            front_text=front_text,
+        )
         logger.info("Prompt for %s: %s", group, prompt)
         data = ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
