@@ -25,7 +25,14 @@ def init(prompt_manager: PromptManager) -> None:
     PROMPT_MANAGER = prompt_manager
 
 
-LLM_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
+LLM_FIELDS = [
+    "word",
+    "translation",
+    "sentence",
+    "sentence_translation",
+    "image_prompt",
+    "grammar_table",
+]
 LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
 
 
@@ -106,7 +113,17 @@ def validate_prompts(langs: List[str]) -> bool:
 
 
 def detect_prompt_key(fields: List[str]) -> str:
-    if all(k in fields for k in ["FrontText", "BackText", "Image", "GrammarTable"]):
+    if all(
+        k in fields
+        for k in [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ]
+    ):
         key = "prompt_rich_card"
     elif "artikel_d" in fields and "plural_d" in fields:
         key = "prompt_noun_card"

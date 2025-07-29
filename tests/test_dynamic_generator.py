@@ -6,14 +6,34 @@ import anki_client
 def test_generate_card_collects_fields(monkeypatch):
     calls = []
     monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
-    monkeypatch.setattr(llm, "refresh_model_fields", lambda: ["FrontText", "BackText", "GrammarTable", "Image"])
-    llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
+    monkeypatch.setattr(
+        llm,
+        "refresh_model_fields",
+        lambda: [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ],
+    )
+    llm.MODEL_FIELDS = [
+        "word",
+        "translation",
+        "sentence",
+        "sentence_translation",
+        "image_prompt",
+        "grammar_table",
+    ]
 
     responses = [
-        {"FrontText": "front"},
-        {"BackText": "back"},
-        {"GrammarTable": "table"},
-        {"Image": "img"},
+        {"word": "front"},
+        {"translation": "back"},
+        {"sentence": "s"},
+        {"sentence_translation": "se"},
+        {"grammar_table": "table"},
+        {"image_prompt": "img"},
     ]
 
     def fake_ask(prompt):
@@ -23,27 +43,49 @@ def test_generate_card_collects_fields(monkeypatch):
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
 
     card = llm.generate_card("Apfel", "de")
-    assert card["FrontText"] == "front"
-    assert card["BackText"] == "back"
-    assert "table" in card["GrammarTable"]
-    assert card["Image"] == "img"
+    assert card["word"] == "front"
+    assert card["translation"] == "back"
+    assert "table" in card["grammar_table"]
+    assert card["image_prompt"] == "img"
     # ensure all groups used
-    assert len(calls) == 4
+    assert len(calls) == 6
 
 
 def test_generate_card_integration(monkeypatch):
     monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
-    monkeypatch.setattr(llm, "refresh_model_fields", lambda: ["FrontText", "BackText", "GrammarTable", "Image"])
-    llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
+    monkeypatch.setattr(
+        llm,
+        "refresh_model_fields",
+        lambda: [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ],
+    )
+    llm.MODEL_FIELDS = [
+        "word",
+        "translation",
+        "sentence",
+        "sentence_translation",
+        "image_prompt",
+        "grammar_table",
+    ]
 
     def fake_ask(prompt):
-        if "FrontText" in prompt:
-            return {"FrontText": "f"}
-        if "BackText" in prompt:
-            return {"BackText": "b"}
-        if "GrammarTable" in prompt:
-            return {"GrammarTable": "t"}
-        return {"Image": "i"}
+        if "word" in prompt:
+            return {"word": "w"}
+        if "translation" in prompt and "sentence_translation" not in prompt:
+            return {"translation": "t"}
+        if "sentence_translation" in prompt:
+            return {"sentence_translation": "st"}
+        if "sentence" in prompt:
+            return {"sentence": "s"}
+        if "grammar_table" in prompt:
+            return {"grammar_table": "g"}
+        return {"image_prompt": "i"}
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
     monkeypatch.setattr(anki_client, "add_note_to_anki", lambda card: True)

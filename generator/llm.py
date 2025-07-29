@@ -47,17 +47,23 @@ def _build_field_mapping(model_fields: List[str]) -> Dict[str, str]:
     if not model_fields:
         return mapping
 
-    mapping["FrontText"] = model_fields[0]
-    mapping["BackText"] = model_fields[1] if len(model_fields) > 1 else model_fields[0]
+    mapping["word"] = model_fields[0]
+    mapping["translation"] = model_fields[1] if len(model_fields) > 1 else model_fields[0]
 
-    grammar_field = next((f for f in model_fields if "gram" in f.lower()), None) or model_fields[-1]
-    mapping["GrammarTable"] = grammar_field
+    sentence_field = next((f for f in model_fields if "sentence" in f.lower()), None) or model_fields[-1]
+    mapping["sentence"] = sentence_field
+
+    sentence_tr_field = next((f for f in model_fields if "sentence_translation" in f.lower()), None) or model_fields[-1]
+    mapping["sentence_translation"] = sentence_tr_field
 
     image_field = next(
         (f for f in model_fields if any(x in f.lower() for x in ["image", "img", "picture"])),
         None,
     ) or model_fields[-1]
-    mapping["Image"] = image_field
+    mapping["image_prompt"] = image_field
+
+    grammar_field = next((f for f in model_fields if "gram" in f.lower()), None) or model_fields[-1]
+    mapping["grammar_table"] = grammar_field
 
     if "artikel_d" in model_fields:
         mapping["Artikel"] = "artikel_d"
@@ -199,20 +205,25 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
             elif pos == "verb":
                 prompt_key = "grammar_verb"
             else:
-                result["GrammarTable"] = ""
+                result["grammar_table"] = ""
                 continue
         else:
             prompt_key = group
         prompt_tmpl = GROUP_PROMPTS.get(prompt_key)
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
+
+        sentence_text = result.get("sentence", "")
+
         front_text = result.get("FrontText", "")
         use_word = word_de if group == "grammar" else word
+
         prompt = prompt_tmpl.format(
             word=use_word,
             lang=lang,
             target_lang=target_lang_display,
-            front_text=front_text,
+            front_text=sentence_text,
+            sentence_text=sentence_text,
         )
         logger.info("Prompt for %s: %s", group, prompt)
         data = ask_llm_json(prompt)
@@ -223,11 +234,11 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
     if missing:
         raise ValueError(f"Missing fields {missing}")
 
-    if "FrontText" in result:
-        result["FrontText"] = _ensure_bold(word, result["FrontText"])
+    if "sentence" in result:
+        result["sentence"] = _ensure_bold(word, result["sentence"])
 
-    if "GrammarTable" in result:
-        result["GrammarTable"] = _postprocess_grammar(result["GrammarTable"])
+    if "grammar_table" in result:
+        result["grammar_table"] = _postprocess_grammar(result["grammar_table"])
 
     if lang == "ru" and word_de:
         result["Translation"] = word_de

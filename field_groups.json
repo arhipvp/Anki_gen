@@ -1,6 +1,8 @@
 {
-  "front": ["FrontText"],
-  "back": ["BackText"],
-  "grammar": ["GrammarTable"],
-  "image": ["Image"]
+  "word": ["word"],
+  "translation": ["translation"],
+  "sentence": ["sentence"],
+  "sentence_translation": ["sentence_translation"],
+  "grammar": ["grammar_table"],
+  "image": ["image_prompt"]
 }

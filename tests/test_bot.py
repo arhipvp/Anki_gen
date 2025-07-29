@@ -117,9 +117,27 @@ async def test_process_phrase_translation(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_send_card_message_sanitizes_html(monkeypatch):
-    monkeypatch.setattr(bot, "MODEL_FIELDS", ["FrontText", "BackText", "Image", "GrammarTable"])
+    monkeypatch.setattr(
+        bot,
+        "MODEL_FIELDS",
+        [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ],
+    )
     msg = DummyMessage()
-    card = {"FrontText": "front", "BackText": "<div>back</div>", "GrammarTable": "", "Image": ""}
+    card = {
+        "word": "front",
+        "translation": "<div>back</div>",
+        "sentence": "",
+        "sentence_translation": "",
+        "grammar_table": "",
+        "image_prompt": "",
+    }
     await bot.send_card_message(msg, card, reply_markup=None)
     assert msg.sent
     assert "<div" not in msg.sent[0]

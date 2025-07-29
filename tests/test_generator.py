@@ -13,5 +13,12 @@ def test_detect_prompt_key_fallback():
     assert generator.detect_prompt_key(fields) == "prompt_json_fallback"
 
 def test_detect_prompt_key_rich_card():
-    fields = ["FrontText", "BackText", "Image", "GrammarTable"]
+    fields = [
+        "word",
+        "translation",
+        "sentence",
+        "sentence_translation",
+        "image_prompt",
+        "grammar_table",
+    ]
     assert generator.detect_prompt_key(fields) == "prompt_rich_card"
