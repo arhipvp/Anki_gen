@@ -188,6 +188,12 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
     pos = detect_part_of_speech(word, lang)
 
+    word_de = word
+    if lang == "ru":
+        translated = translate_text(word, "ru", "de")
+        if translated:
+            word_de = translated
+
     target_lang = "ru" if lang == "de" else "de"
     lang_names = {"ru": "русский", "de": "немецкий"}
     target_lang_display = lang_names.get(target_lang, target_lang)
@@ -206,9 +212,14 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         prompt_tmpl = GROUP_PROMPTS.get(prompt_key)
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
+
         sentence_text = result.get("sentence", "")
+
+        front_text = result.get("FrontText", "")
+        use_word = word_de if group == "grammar" else word
+
         prompt = prompt_tmpl.format(
-            word=word,
+            word=use_word,
             lang=lang,
             target_lang=target_lang_display,
             front_text=sentence_text,
@@ -228,6 +239,9 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
     if "grammar_table" in result:
         result["grammar_table"] = _postprocess_grammar(result["grammar_table"])
+
+    if lang == "ru" and word_de:
+        result["Translation"] = word_de
 
     return result
 
