@@ -19,15 +19,16 @@ Telegram-бот, который по одному слову (на русско�
 
 ## 💡 Пример карточки
 
-📘 Слово: Milch
-🏷️ Перевод: молоко
-📖 Определение: Жидкость, которую дают коровы и пьют люди.
-✍️ Пример: Ich trinke jeden Morgen Milch.
-🗣️ Язык: 🇩🇪 немецкий
+```json
+{
+  "FrontText": "Ich trinke jeden Morgen **Milch**.",
+  "BackText": "Я пью молоко каждое утро.",
+  "GrammarTable": "<ul><li>Infinitiv: trinken</li><li>Pr\u00e4teritum: trank</li><li>Partizip II: getrunken</li></ul>",
+  "Image": "a glass of milk on the table"
+}
+```
 
-yaml
-Копировать
-Редактировать
+> Грамматические таблицы корректно строятся только для немецких слов. Русские слова предварительно переводятся, а затем используется перевод.
 
 ---
 
