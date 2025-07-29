@@ -87,6 +87,15 @@ def _ensure_bold(word: str, text: str) -> str:
     return pattern.sub(lambda m: f"**{m.group(0)}**", text, count=1)
 
 
+def _map_to_model_fields(fields: Dict[str, str]) -> Dict[str, str]:
+    """Map universal keys to actual Anki model fields."""
+    mapped: Dict[str, str] = {}
+    for key, value in fields.items():
+        dest = FIELD_MAPPING.get(key, key)
+        mapped[dest] = value
+    return mapped
+
+
 FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 
@@ -178,11 +187,12 @@ def detect_part_of_speech(word: str, lang: str) -> str:
 
 def generate_card(word: str, lang: str) -> Dict[str, str]:
     """Generate card data using group prompts."""
-    global MODEL_FIELDS
+    global MODEL_FIELDS, FIELD_MAPPING
 
     fresh = refresh_model_fields()
     if fresh:
         MODEL_FIELDS = fresh
+        FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
     result: Dict[str, str] = {}
 
@@ -229,6 +239,9 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         data = ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
         result.update(data)
+
+    # Map universal keys to actual model fields before validation
+    result = _map_to_model_fields(result)
 
     missing = [f for f in MODEL_FIELDS if f not in result]
     if missing:
