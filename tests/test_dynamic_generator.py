@@ -105,6 +105,8 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
     responses = [
         {"FrontText": "front"},
         {"BackText": "back"},
+        {},
+        {},
         {"GrammarTable": "table"},
         {"Image": "img"},
     ]
@@ -118,5 +120,5 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
     card = llm.generate_card("\u044f\u0431\u043b\u043e\u043a\u043e", "ru")
 
     assert card["Translation"] == "Apfel"
-    grammar_prompt = calls[2]
+    grammar_prompt = calls[4]
     assert "Apfel" in grammar_prompt
