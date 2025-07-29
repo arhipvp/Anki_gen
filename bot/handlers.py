@@ -31,7 +31,14 @@ async def send_card_message(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
         None,
     )
-    lines = [_md_to_html(card.get(f, "")) for f in MODEL_FIELDS if f != img_field]
+    lines = []
+    for f in MODEL_FIELDS:
+        if f == img_field:
+            continue
+        value = card.get(f, "")
+        if "grammar" in f.lower() and value:
+            value = "\U0001F4D6 " + value  # 📖 open book symbol for grammar
+        lines.append(_md_to_html(value))
     message = "\n".join(lines)
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
