@@ -6,8 +6,36 @@ from telegram.ext import ContextTypes
 import bot as bot_pkg
 
 
+def _table_to_text(html: str) -> str:
+    """Convert simple HTML table of German cases to plain text."""
+    if "<table" not in html.lower():
+        return html
+
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.I | re.S)
+    lines = []
+    header = None
+    for idx, row in enumerate(rows):
+        cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.I | re.S)
+        cleaned = [re.sub(r"<[^>]+>", "", c).strip() for c in cells]
+        if not cleaned:
+            continue
+        if idx == 0 and len(cleaned) >= 2:
+            header = " | ".join(cleaned[1:])
+        else:
+            if len(cleaned) >= 3:
+                case = cleaned[0]
+                rest = " | ".join(cleaned[1:])
+                lines.append(f"{case}: {rest}")
+            else:
+                lines.append(" | ".join(cleaned))
+    if header:
+        lines.insert(0, header)
+    return "\n".join(lines)
+
+
 def sanitize_html(text: str) -> str:
-    """Remove HTML tags unsupported by Telegram."""
+    """Convert tables to plain text and remove unsupported HTML tags."""
+    text = _table_to_text(text)
     return re.sub(r"</?(?:div|table|tr|td|span)[^>]*>", "", text, flags=re.IGNORECASE)
 
 
