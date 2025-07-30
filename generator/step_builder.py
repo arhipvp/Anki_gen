@@ -16,9 +16,23 @@ class ParsingError(Exception):
 # ──────────────────────────── helpers ──────────────────────────── #
 
 def safe_json(raw: str) -> dict:
-    """Пытаемся распарсить первый валидный JSON во входной строке."""
+    """Извлечь первый валидный JSON из строки даже при шуме."""
+    if not raw or not raw.strip():
+        raise ParsingError("Empty response from LLM")
+
+    # Прямая попытка парсинга
     try:
         return json.loads(raw, strict=False)
+    except json.JSONDecodeError:
+        pass
+
+    # Ищем первую подстроку вида {...}
+    m = re.search(r"\{.*\}", raw, flags=re.S)
+    if not m:
+        raise ParsingError("No JSON object found in response")
+
+    try:
+        return json.loads(m.group(0), strict=False)
     except Exception as exc:
         raise ParsingError(str(exc)) from exc
 
@@ -30,19 +44,24 @@ def detect_language(text: str) -> str:
 
 # ───────────────────────── генераторы шагов ─────────────────────── #
 
-def translate_word(card: Card, src_lang: str, tgt_lang: str) -> None:
+def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
-    prompt = (
+    base_prompt = (
         f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
         'Return JSON {"translation": "<translation>"}'
     )
-    logger.debug("LLM prompt: %s", prompt[:200])
-    raw = llm.ask(prompt)
-    data = safe_json(raw)
-    try:
-        card.set_translation(data["translation"].strip())
-    except KeyError as exc:
-        raise ParsingError("Missing 'translation'") from exc
+    for attempt in range(retries + 1):
+        prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
+        logger.debug("LLM prompt: %s", prompt[:200])
+        raw = llm.ask(prompt)
+        logger.debug("RAW LLM response: %r", raw)
+        try:
+            data = safe_json(raw)
+            card.set_translation(data["translation"].strip())
+            return
+        except (ParsingError, KeyError) as exc:
+            logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
+    raise ParsingError("Exceeded retries while translating word")
 
 
 def generate_sentence(card: Card) -> None:
@@ -53,6 +72,7 @@ def generate_sentence(card: Card) -> None:
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
+    logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
     card.set_front_text(data["front_text"].strip())
 
@@ -65,6 +85,7 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
+    logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
     card.set_back_text(data["back_text"].strip())
 
@@ -84,6 +105,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
+    logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
     card.set_grammar_table(data.get("grammar_table", "").strip())
 
@@ -96,6 +118,7 @@ def generate_image_prompt(card: Card) -> None:
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
+    logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
     card.set_image_prompt(data["image_prompt"].strip())
 

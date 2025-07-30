@@ -60,7 +60,7 @@ def test_translate_word_missing_field(monkeypatch):
     monkeypatch.setattr(generator.llm, "ask", lambda p: '{"foo": "bar"}')
     card = Card(word="Computer")
     with pytest.raises(generator.ParsingError):
-        generator.translate_word(card)
+        generator.translate_word(card, "de", "ru")
 
 
 def test_image_prompt_limit():
