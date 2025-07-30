@@ -23,7 +23,7 @@ def test_ask_llm_json_retry(monkeypatch):
         def __init__(self, content):
             self.choices = [Dummy(content)]
 
-    def fake_create(model=None, messages=None):
+    def fake_create(model=None, messages=None, **kwargs):
         calls.append(messages)
         return Resp(responses.pop(0))
 

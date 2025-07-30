@@ -115,7 +115,11 @@ def ask(prompt: str) -> str:
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
     messages = [{"role": "user", "content": prompt}]
     try:
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=messages,
+            response_format={"type": "json_object"},
+        )
         raw = response.choices[0].message.content.strip()
     except RateLimitError as rl_exc:
         raise RateLimitException(str(rl_exc)) from rl_exc
@@ -173,7 +177,11 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
     ]
 
     for attempt in range(2):
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=messages,
+            response_format={"type": "json_object"},
+        )
         content = response.choices[0].message.content.strip()
         logger.debug("LLM raw response: %s", content)
         notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE_RESPONSE]}")
