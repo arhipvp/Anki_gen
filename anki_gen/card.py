@@ -23,9 +23,12 @@ class Card:
         self.back_text = txt.strip()
 
     def set_grammar_table(self, txt: str) -> None:
-        if txt and not txt.lstrip().startswith("<table>"):
-            raise ValueError("Invalid GrammarTable")
-        self.grammar_table = txt.strip()
+        clean = txt.strip()
+        if clean:
+            allowed_prefixes = ("<table", "<ul", "<ol", "|", "-", "*")
+            if not clean.lstrip().startswith(allowed_prefixes):
+                raise ValueError("Invalid GrammarTable")
+        self.grammar_table = clean
 
     def set_image_prompt(self, txt: str) -> None:
         if len(txt.split()) > 12:
