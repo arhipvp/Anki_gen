@@ -8,7 +8,7 @@ from .llm import (
     translate_text,
     RateLimitException,
 )
-from .generator import (
+from .step_builder import (
     build_card,
     translate_word,
     generate_sentence,
