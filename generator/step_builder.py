@@ -1,8 +1,9 @@
 import json
 import logging
 import re
+import time
 
-from . import llm
+from . import llm, metrics
 
 # use internal helper to guarantee bold highlighting
 from .llm import _ensure_bold
@@ -56,13 +57,19 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
     for attempt in range(retries + 1):
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
         logger.debug("LLM prompt: %s", prompt[:200])
+        start = time.perf_counter()
         raw = llm.ask(prompt)
+        duration = time.perf_counter() - start
         logger.debug("RAW LLM response: %r", raw)
+        status = "ok"
         try:
             data = safe_json(raw)
             card.set_translation(data["translation"].strip())
+            metrics.log("translate_word", prompt, raw, duration, status)
             return
         except (ParsingError, KeyError) as exc:
+            status = f"error:{exc}"
+            metrics.log("translate_word", prompt, raw, duration, status)
             logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
     raise ParsingError("Exceeded retries while translating word")
 
@@ -74,11 +81,20 @@ def generate_sentence(card: Card) -> None:
         'Return JSON {"front_text": "<sentence>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
+    start = time.perf_counter()
     raw = llm.ask(prompt)
+    duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
-    data = safe_json(raw)
-    text = _ensure_bold(card.word, data["front_text"].strip())
-    card.set_front_text(text)
+    status = "ok"
+    try:
+        data = safe_json(raw)
+        text = _ensure_bold(card.word, data["front_text"].strip())
+        card.set_front_text(text)
+    except ParsingError as exc:
+        status = f"error:{exc}"
+        raise
+    finally:
+        metrics.log("generate_sentence", prompt, raw, duration, status)
 
 
 def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
@@ -88,11 +104,20 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
         'Return JSON {"back_text": "<translation>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
+    start = time.perf_counter()
     raw = llm.ask(prompt)
+    duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
-    data = safe_json(raw)
-    text = _ensure_bold(card.translation or card.word, data["back_text"].strip())
-    card.set_back_text(text)
+    status = "ok"
+    try:
+        data = safe_json(raw)
+        text = _ensure_bold(card.translation or card.word, data["back_text"].strip())
+        card.set_back_text(text)
+    except ParsingError as exc:
+        status = f"error:{exc}"
+        raise
+    finally:
+        metrics.log("translate_sentence", prompt, raw, duration, status)
 
 
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
@@ -122,10 +147,19 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
             'Return JSON {"grammar_table": "..."}'
         )
     logger.debug("LLM prompt: %s", prompt[:200])
+    start = time.perf_counter()
     raw = llm.ask(prompt)
+    duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
-    data = safe_json(raw)
-    card.set_grammar_table(data.get("grammar_table", "").strip())
+    status = "ok"
+    try:
+        data = safe_json(raw)
+        card.set_grammar_table(data.get("grammar_table", "").strip())
+    except ParsingError as exc:
+        status = f"error:{exc}"
+        raise
+    finally:
+        metrics.log("generate_grammar", prompt, raw, duration, status)
 
 
 def generate_image_prompt(card: Card) -> None:
@@ -135,16 +169,26 @@ def generate_image_prompt(card: Card) -> None:
         'Return JSON {"image_prompt": "<prompt>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
+    start = time.perf_counter()
     raw = llm.ask(prompt)
+    duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
-    data = safe_json(raw)
-    card.set_image_prompt(data["image_prompt"].strip())
+    status = "ok"
+    try:
+        data = safe_json(raw)
+        card.set_image_prompt(data["image_prompt"].strip())
+    except ParsingError as exc:
+        status = f"error:{exc}"
+        raise
+    finally:
+        metrics.log("generate_image_prompt", prompt, raw, duration, status)
 
 
 # ───────────────────────── сборщик карточки ─────────────────────── #
 
 def build_card(word: str) -> Card:
     """Полный пятишаговый конвейер создания Card."""
+    metrics.reset()
     card = Card(word=word)
 
     # определяем направление перевода

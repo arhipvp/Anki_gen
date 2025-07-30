@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Dict, List, Optional
 
 from telegram_logger import notify_admins
@@ -13,7 +14,7 @@ from openai.error import RateLimitError, Timeout
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
-from . import prompts
+from . import prompts, metrics
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -208,6 +209,8 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         f"Определи часть речи для слова '{word}' на {lang_display} языке. "
         "Ответь одним словом: noun, verb, adj или other."
     )
+    start = time.perf_counter()
+    status = "ok"
     try:
         resp = openai.ChatCompletion.create(
             model=MODEL_NAME,
@@ -217,7 +220,10 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         text = resp.choices[0].message.content.strip().lower()
     except Exception as exc:
         logger.error("Failed to detect part of speech: %s", exc)
+        status = f"error:{exc}"
+        metrics.log("detect_pos", prompt, str(exc), time.perf_counter() - start, status)
         return "other"
+    metrics.log("detect_pos", prompt, text, time.perf_counter() - start, status)
     if "noun" in text:
         return "noun"
     if "verb" in text:
