@@ -207,7 +207,8 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     lang_display = {"ru": "русском", "de": "немецком"}.get(lang, lang)
     prompt = (
         f"Определи часть речи для слова '{word}' на {lang_display} языке. "
-        "Ответь одним словом: noun, verb, adj или other."
+        "Ответь одним словом из списка: noun, verb, adj, adv, num, pron, det, "
+        "prep, conj, part, modal, intj, sepverb или other."
     )
     start = time.perf_counter()
     status = "ok"
@@ -224,12 +225,25 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         metrics.log("detect_pos", prompt, str(exc), time.perf_counter() - start, status)
         return "other"
     metrics.log("detect_pos", prompt, text, time.perf_counter() - start, status)
-    if "noun" in text:
-        return "noun"
-    if "verb" in text:
-        return "verb"
-    if "adj" in text:
-        return "adj"
+    mapping = {
+        "noun": "noun",
+        "verb": "verb",
+        "adj": "adj",
+        "adv": "adv",
+        "num": "num",
+        "pron": "pron",
+        "det": "det",
+        "art": "det",
+        "prep": "prep",
+        "conj": "conj",
+        "part": "part",
+        "modal": "part",
+        "intj": "intj",
+        "sepverb": "sepverb",
+    }
+    for key, val in mapping.items():
+        if key in text:
+            return val
     return "other"
 
 

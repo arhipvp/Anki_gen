@@ -137,6 +137,42 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
             "List Positiv, Komparativ and Superlativ forms of the adjective '{word}'. "
             "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
         ),
+        "adv": (
+            "List Positiv, Komparativ and Superlativ forms of the adverb '{word}' if available. "
+            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
+        ),
+        "num": (
+            "Give cardinal and ordinal forms of the number '{word}' and a short declension table for numbers 1-19 in Nominativ, Akkusativ and Dativ. "
+            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
+        ),
+        "pron": (
+            "Provide the case paradigm of the pronoun '{word}'. "
+            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
+        ),
+        "det": (
+            "Show declension of definite, indefinite and negative articles for '{word}' in all cases. "
+            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
+        ),
+        "prep": (
+            "List the cases governed by the preposition '{word}' and give an example phrase. "
+            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
+        ),
+        "conj": (
+            "Indicate whether '{word}' is coordinating or subordinating and provide an example word order. "
+            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
+        ),
+        "part": (
+            "Give a short meaning of the particle or modal word '{word}' and typical sentence positions. "
+            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
+        ),
+        "intj": (
+            "Describe a usage situation for the interjection '{word}' and punctuation. "
+            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
+        ),
+        "sepverb": (
+            "Provide Präsens, Präteritum and Partizip II forms of the separable verb '{word}' with prefix separated. "
+            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
+        ),
     }
 
     if pos in templates:
