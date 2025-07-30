@@ -14,7 +14,12 @@ def safe_json(raw: str) -> dict:
 
 
 def translate_word(card: Card) -> None:
-    prompt = f"Translate the word '{card.word}' to Russian and return JSON"
+    """Ask LLM to translate word and return JSON with key 'translation'."""
+    prompt = (
+        f"Translate the word '{card.word}' to Russian. "
+        "Return JSON {\"translation\": \"<translation>\"}"
+    )
+    logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     data = safe_json(raw)
     try:
@@ -25,14 +30,24 @@ def translate_word(card: Card) -> None:
 
 
 def generate_sentence(card: Card) -> None:
-    prompt = f"Create a sentence with the word '{card.word}'"
+    """Generate example sentence and expect JSON with 'front_text'."""
+    prompt = (
+        f"Create a sentence with the word '{card.word}'. "
+        "Return JSON {\"front_text\": \"<sentence>\"}"
+    )
+    logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     data = safe_json(raw)
     card.set_front_text(data["front_text"].strip())
 
 
 def translate_sentence(card: Card) -> None:
-    prompt = f"Translate the sentence '{card.front_text}' to Russian"
+    """Translate sentence and expect JSON with 'back_text'."""
+    prompt = (
+        f"Translate the sentence '{card.front_text}' to Russian. "
+        "Return JSON {\"back_text\": \"<translation>\"}"
+    )
+    logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     data = safe_json(raw)
     card.set_back_text(data["back_text"].strip())
