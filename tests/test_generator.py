@@ -1,5 +1,6 @@
 import generator
 import pytest
+from anki_gen.card import Card
 
 def test_detect_prompt_key_noun():
     fields = ["artikel_d", "plural_d", "something"]
@@ -53,3 +54,17 @@ def test_build_card_bad_json(monkeypatch):
     monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
     with pytest.raises(generator.ParsingError):
         generator.build_card("Computer")
+
+
+def test_translate_word_missing_field(monkeypatch):
+    monkeypatch.setattr(generator.llm, "ask", lambda p: '{"foo": "bar"}')
+    card = Card(word="Computer")
+    with pytest.raises(generator.ParsingError):
+        generator.translate_word(card)
+
+
+def test_image_prompt_limit():
+    card = Card(word="Computer")
+    long_prompt = " ".join([f"w{i}" for i in range(13)])
+    with pytest.raises(ValueError):
+        card.set_image_prompt(long_prompt)
