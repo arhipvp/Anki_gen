@@ -3,6 +3,9 @@ import logging
 import re
 
 from . import llm
+
+# use internal helper to guarantee bold highlighting
+from .llm import _ensure_bold
 from anki_gen.card import Card
 
 logger = logging.getLogger(__name__)
@@ -74,7 +77,8 @@ def generate_sentence(card: Card) -> None:
     raw = llm.ask(prompt)
     logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
-    card.set_front_text(data["front_text"].strip())
+    text = _ensure_bold(card.word, data["front_text"].strip())
+    card.set_front_text(text)
 
 
 def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
@@ -87,7 +91,8 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
     raw = llm.ask(prompt)
     logger.debug("RAW LLM response: %r", raw)
     data = safe_json(raw)
-    card.set_back_text(data["back_text"].strip())
+    text = _ensure_bold(card.translation or card.word, data["back_text"].strip())
+    card.set_back_text(text)
 
 
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
