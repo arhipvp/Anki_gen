@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from . import llm
 from anki_gen.card import Card
 
@@ -16,8 +17,11 @@ def safe_json(raw: str) -> dict:
         raise ParsingError(str(exc)) from exc
 
 
-def translate_word(card: Card) -> None:
-    prompt = f"Translate the word '{card.word}' to Russian and return JSON"
+def translate_word(card: Card, src_lang: str, tgt_lang: str) -> None:
+    prompt = (
+        f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
+        'Return JSON {"translation": "..."}'
+    )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     logger.debug("LLM raw: %s", raw[:500])
@@ -34,8 +38,10 @@ def generate_sentence(card: Card) -> None:
     card.set_front_text(data["front_text"].strip())
 
 
-def translate_sentence(card: Card) -> None:
-    prompt = f"Translate the sentence '{card.front_text}' to Russian"
+def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
+    prompt = (
+        f"Translate the sentence '{card.front_text}' from {src_lang} to {tgt_lang}"
+    )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     logger.debug("LLM raw: %s", raw[:500])
@@ -63,9 +69,11 @@ def generate_image_prompt(card: Card) -> None:
 
 def build_card(word: str) -> Card:
     card = Card(word=word)
-    translate_word(card)
+    src_lang = "ru" if re.search(r"[а-яА-Я]", word) else "de"
+    tgt_lang = "de" if src_lang == "ru" else "ru"
+    translate_word(card, src_lang, tgt_lang)
     generate_sentence(card)
-    translate_sentence(card)
+    translate_sentence(card, src_lang, tgt_lang)
     generate_grammar(card, {})
     generate_image_prompt(card)
     return card
