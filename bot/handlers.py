@@ -430,7 +430,9 @@ async def handle_card_action(
                 target_lang = "de" if lang == "ru" else "ru"
                 new_card = bot_pkg.generate_translation_card(word, lang, target_lang)
             else:
-                new_card = bot_pkg.generate_card(word, lang)
+                card_obj = bot_pkg.build_card(word)
+                logger.info("Built card object: %s", card_obj)
+                new_card = dataclasses.asdict(card_obj)
         except RateLimitException as exc:
             logger.error("Rate limit hit on regen: %s", exc)
             await _edit_message(query, RATE_LIMIT_MESSAGE)
