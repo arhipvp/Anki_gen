@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 GENAPI_URL = os.getenv("GENAPI_URL", "https://gen-api.ru/model/sdxl-lightning/api")
 ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
+IMAGE_GEN_PROVIDER = os.getenv("IMAGE_GEN_PROVIDER", "genapi").lower()
 ANKI_MEDIA_DIR = Path("anki_media")
 GENAPI_API_KEY = os.getenv("GENAPI_API_KEY")
 GENAPI_WIDTH = int(os.getenv("GENAPI_WIDTH", 480))
@@ -179,8 +180,28 @@ def generate_with_genapi(prompt: str) -> ImageResult:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
+
+def generate_with_pollinations(prompt: str) -> ImageResult:
+    """Generate an image using the Pollinations service."""
+    try:
+        url = "https://image.pollinations.ai/prompt/" + requests.utils.quote(prompt)
+        logger.debug("Polling Pollinations URL %s", url)
+        resp = requests.get(url, timeout=60)
+        resp.raise_for_status()
+        ext = ".jpg"
+        filename = _sanitize(prompt) + ext
+        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+        path = ANKI_MEDIA_DIR / filename
+        with open(path, "wb") as f:
+            f.write(resp.content)
+        logger.info("Pollinations image saved to %s", path)
+        return ImageResult(str(path))
+    except Exception as exc:
+        logger.error("Pollinations image generation failed: %s", exc)
+        return ImageResult(None, str(exc))
+
 def generate_image(prompt: str) -> ImageResult:
-    """Generate an image using GenAPI."""
+    """Generate an image using selected provider."""
     logger.debug("Starting image generation for prompt: %s", prompt)
     if not ENABLE:
         logger.info("Image generation disabled")
@@ -190,12 +211,18 @@ def generate_image(prompt: str) -> ImageResult:
         logger.error("Empty prompt for image generation")
         return ImageResult(None, "Пустой промт для генерации изображения")
 
-    genapi = generate_with_genapi(prompt)
-    if genapi.path:
-        return genapi
+    provider = IMAGE_GEN_PROVIDER
+
+    if provider == "pollinations":
+        result = generate_with_pollinations(prompt)
+    else:
+        result = generate_with_genapi(prompt)
+
+    if result.path:
+        return result
 
     logger.error("Image generation failed for prompt: %s", prompt)
-    return genapi
+    return result
 
 def generate_image_for_word(word: str) -> ImageResult:
     """Generate an image for ``word`` using an LLM-created prompt."""

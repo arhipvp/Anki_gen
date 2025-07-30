@@ -142,6 +142,10 @@ def build_card(word: str) -> Card:
     pos = llm.detect_part_of_speech(card.word, src_lang)
 
     translate_word(card, src_lang, tgt_lang)
+    if src_lang == "ru" and card.translation:
+        original = card.word
+        card.word = card.translation
+        card.translation = original
     generate_sentence(card)
     translate_sentence(card, src_lang, tgt_lang)
     generate_grammar(card, {"pos": pos, "lang": src_lang})

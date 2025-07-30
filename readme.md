@@ -55,6 +55,7 @@ GENAPI_HEIGHT=480
 GENAPI_STEPS=10
 GENAPI_GUIDANCE_SCALE=5.0
 GENAPI_NUM_IMAGES=1
+IMAGE_GEN_PROVIDER=genapi
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"

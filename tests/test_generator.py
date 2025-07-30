@@ -68,3 +68,21 @@ def test_image_prompt_limit():
     long_prompt = " ".join([f"w{i}" for i in range(13)])
     with pytest.raises(ValueError):
         card.set_image_prompt(long_prompt)
+
+
+def test_build_card_ru_swaps_word_and_translation(monkeypatch):
+    responses = [
+        '{"translation": "Apfel"}',
+        '{"front_text": "**Apfel** ist ein sehr gutes Beispiel"}',
+        '{"back_text": "Перевод **Apfel**"}',
+        '{"grammar_table": "<table>g</table>"}',
+        '{"image_prompt": "apple"}',
+    ]
+
+    monkeypatch.setattr(generator.llm, "ask", lambda p: responses.pop(0))
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
+
+    card = generator.build_card("яблоко")
+
+    assert card.word == "Apfel"
+    assert card.translation == "яблоко"

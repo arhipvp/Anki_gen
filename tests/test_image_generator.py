@@ -59,3 +59,23 @@ def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
 
     res = image_generator.generate_with_genapi('prompt')
     assert res.path is not None
+
+
+def test_generate_image_provider(monkeypatch, tmp_path):
+    def fake_genapi(prompt):
+        return image_generator.ImageResult(str(tmp_path / 'g.png'))
+
+    def fake_poll(prompt):
+        return image_generator.ImageResult(str(tmp_path / 'p.png'))
+
+    monkeypatch.setattr(image_generator, 'generate_with_genapi', fake_genapi)
+    monkeypatch.setattr(image_generator, 'generate_with_pollinations', fake_poll)
+    monkeypatch.setattr(image_generator, 'ENABLE', True)
+
+    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'genapi')
+    res = image_generator.generate_image('word')
+    assert res.path.endswith('g.png')
+
+    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'pollinations')
+    res = image_generator.generate_image('word')
+    assert res.path.endswith('p.png')
