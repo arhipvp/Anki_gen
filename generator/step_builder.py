@@ -30,10 +30,10 @@ def detect_language(text: str) -> str:
 
 # ───────────────────────── генераторы шагов ─────────────────────── #
 
-def translate_word(card: Card) -> None:
-    """LLM-перевод слова; ожидаем JSON с ключом 'translation'."""
+def translate_word(card: Card, src_lang: str, tgt_lang: str) -> None:
+    """Перевод слова; ожидаем JSON с ключом 'translation'."""
     prompt = (
-        f"Translate the word '{card.word}' to Russian. "
+        f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
         'Return JSON {"translation": "<translation>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
@@ -57,10 +57,10 @@ def generate_sentence(card: Card) -> None:
     card.set_front_text(data["front_text"].strip())
 
 
-def translate_sentence(card: Card) -> None:
+def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
     """Перевод предложения; ожидаем JSON с 'back_text'."""
     prompt = (
-        f"Translate the sentence '{card.front_text}' to Russian. "
+        f"Translate the sentence '{card.front_text}' from {src_lang} to {tgt_lang}. "
         'Return JSON {"back_text": "<translation>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
@@ -106,13 +106,16 @@ def build_card(word: str) -> Card:
     """Полный пятишаговый конвейер создания Card."""
     card = Card(word=word)
 
-    # язык & часть речи нужны для грамматики
-    src_lang = detect_language(word)
+    # определяем направление перевода
+    src_lang = detect_language(word)          # 'ru' или 'de'
+    tgt_lang = "de" if src_lang == "ru" else "ru"
+
+    # часть речи понадобится для грамматической таблицы
     pos = llm.detect_part_of_speech(card.word, src_lang)
 
-    translate_word(card)
+    translate_word(card, src_lang, tgt_lang)
     generate_sentence(card)
-    translate_sentence(card)
+    translate_sentence(card, src_lang, tgt_lang)
     generate_grammar(card, {"pos": pos, "lang": src_lang})
     generate_image_prompt(card)
 
