@@ -116,6 +116,33 @@ async def test_process_phrase_translation(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_process_word_maps_fields(monkeypatch):
+    from anki_gen.card import Card
+
+    def fake_build_card(word):
+        c = Card(word=word)
+        c.set_translation("перевод")
+        c.set_front_text("one two three **word** four")
+        c.set_back_text("один два **перевод** три четыре")
+        return c
+
+    fields = ["FrontText", "BackText", "Image", "GrammarTable"]
+    monkeypatch.setattr(bot, "build_card", fake_build_card)
+    monkeypatch.setattr(bot, "MODEL_FIELDS", fields)
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", fields)
+    monkeypatch.setattr(bot, "ENABLE_IMAGES", False)
+    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", False)
+
+    update = DummyUpdate()
+    context = DummyContext()
+
+    await bot.process_word("word", update, context)
+
+    card = context.user_data["generated_card"]
+    assert "FrontText" in card and "BackText" in card
+
+
+@pytest.mark.asyncio
 async def test_send_card_message_sanitizes_html(monkeypatch):
     monkeypatch.setattr(
         bot,
