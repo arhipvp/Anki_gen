@@ -70,7 +70,7 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
 def generate_sentence(card: Card) -> None:
     """Пример предложения; ожидаем JSON с 'front_text'."""
     prompt = (
-        f"Create a sentence with the word '{card.word}'. "
+        f"Create a sentence with the word '{card.word}' that contains at least five words. "
         'Return JSON {"front_text": "<sentence>"}'
     )
     logger.debug("LLM prompt: %s", prompt[:200])
