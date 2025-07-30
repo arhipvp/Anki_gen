@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from . import llm
 from anki_gen.card import Card
 
@@ -14,6 +15,11 @@ def safe_json(raw: str) -> dict:
         return json.loads(raw, strict=False)
     except Exception as exc:
         raise ParsingError(str(exc)) from exc
+
+
+def detect_language(text: str) -> str:
+    """Rough language detection based on alphabet."""
+    return "ru" if re.search(r"[А-Яа-я]", text) else "de"
 
 
 def translate_word(card: Card) -> None:
@@ -44,7 +50,17 @@ def translate_sentence(card: Card) -> None:
 
 
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
-    prompt = f"Provide grammar info for '{card.word}'"
+    pos = pos_meta.get("pos") if pos_meta else None
+    if pos:
+        prompt = (
+            f"Provide grammar info for the {pos} '{card.word}'. "
+            'Return JSON {"grammar_table": "..."}'
+        )
+    else:
+        prompt = (
+            f"Provide grammar info for '{card.word}'. "
+            'Return JSON {"grammar_table": "..."}'
+        )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     logger.debug("LLM raw: %s", raw[:500])
@@ -63,9 +79,11 @@ def generate_image_prompt(card: Card) -> None:
 
 def build_card(word: str) -> Card:
     card = Card(word=word)
+    src_lang = detect_language(word)
+    pos = llm.detect_part_of_speech(card.word, src_lang)
     translate_word(card)
     generate_sentence(card)
     translate_sentence(card)
-    generate_grammar(card, {})
+    generate_grammar(card, {"pos": pos, "lang": src_lang})
     generate_image_prompt(card)
     return card

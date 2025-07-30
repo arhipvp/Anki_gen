@@ -38,6 +38,7 @@ def test_build_card(monkeypatch):
         return responses.pop(0)
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
 
     card = generator.build_card("Computer")
 
@@ -49,5 +50,6 @@ def test_build_card(monkeypatch):
 
 def test_build_card_bad_json(monkeypatch):
     monkeypatch.setattr(generator.llm, "ask", lambda p: "{")
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
     with pytest.raises(generator.ParsingError):
         generator.build_card("Computer")
