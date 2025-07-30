@@ -17,20 +17,36 @@ def safe_json(raw: str) -> dict:
         raise ParsingError(str(exc)) from exc
 
 
+<<<<<<< HEAD:generator/generator.py
 def translate_word(card: Card, src_lang: str, tgt_lang: str) -> None:
     prompt = (
         f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
         'Return JSON {"translation": "..."}'
+=======
+def translate_word(card: Card) -> None:
+    """Ask LLM to translate word and return JSON with key 'translation'."""
+    prompt = (
+        f"Translate the word '{card.word}' to Russian. "
+        "Return JSON {\"translation\": \"<translation>\"}"
+>>>>>>> main:generator/step_builder.py
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     logger.debug("LLM raw: %s", raw[:500])
     data = safe_json(raw)
-    card.set_translation(data["translation"].strip())
+    try:
+        translation = data["translation"].strip()
+    except Exception as exc:
+        raise ParsingError("Missing 'translation'") from exc
+    card.set_translation(translation)
 
 
 def generate_sentence(card: Card) -> None:
-    prompt = f"Create a sentence with the word '{card.word}'"
+    """Generate example sentence and expect JSON with 'front_text'."""
+    prompt = (
+        f"Create a sentence with the word '{card.word}'. "
+        "Return JSON {\"front_text\": \"<sentence>\"}"
+    )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
     logger.debug("LLM raw: %s", raw[:500])
@@ -38,9 +54,17 @@ def generate_sentence(card: Card) -> None:
     card.set_front_text(data["front_text"].strip())
 
 
+<<<<<<< HEAD:generator/generator.py
 def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
     prompt = (
         f"Translate the sentence '{card.front_text}' from {src_lang} to {tgt_lang}"
+=======
+def translate_sentence(card: Card) -> None:
+    """Translate sentence and expect JSON with 'back_text'."""
+    prompt = (
+        f"Translate the sentence '{card.front_text}' to Russian. "
+        "Return JSON {\"back_text\": \"<translation>\"}"
+>>>>>>> main:generator/step_builder.py
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     raw = llm.ask(prompt)
