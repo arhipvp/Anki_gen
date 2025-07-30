@@ -168,9 +168,10 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
 @lru_cache(maxsize=128)
 def detect_part_of_speech(word: str, lang: str) -> str:
     """Detect part of speech using LLM (cached)."""
+    lang_display = {"ru": "русском", "de": "немецком"}.get(lang, lang)
     prompt = (
-        f"Определи часть речи для слова '{word}' на языке {lang}. "
-        "Ответь одним словом: noun, verb или other."
+        f"Определи часть речи для слова '{word}' на {lang_display} языке. "
+        "Ответь одним словом: noun, verb, adj или other."
     )
     try:
         resp = openai.ChatCompletion.create(model=MODEL_NAME, messages=[{"role": "user", "content": prompt}])
@@ -182,6 +183,8 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         return "noun"
     if "verb" in text:
         return "verb"
+    if "adj" in text:
+        return "adj"
     return "other"
 
 
@@ -207,6 +210,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
     target_lang = "ru" if lang == "de" else "de"
     lang_names = {"ru": "русский", "de": "немецкий"}
     target_lang_display = lang_names.get(target_lang, target_lang)
+    lang_display = {"ru": "русском", "de": "немецком"}.get(lang, lang)
 
     for group, fields in FIELD_GROUPS.items():
         if group == "grammar":
@@ -214,6 +218,8 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
                 prompt_key = "grammar_noun"
             elif pos == "verb":
                 prompt_key = "grammar_verb"
+            elif pos == "adj":
+                prompt_key = "grammar_adj"
             else:
                 result["grammar_table"] = ""
                 continue
@@ -230,7 +236,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
         prompt = prompt_tmpl.format(
             word=use_word,
-            lang=lang,
+            lang=lang_display,
             target_lang=target_lang_display,
             front_text=sentence_text,
             sentence_text=sentence_text,

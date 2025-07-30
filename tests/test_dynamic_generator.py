@@ -122,3 +122,28 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
     assert card["Translation"] == "Apfel"
     grammar_prompt = calls[4]
     assert "Apfel" in grammar_prompt
+
+
+def test_generate_card_adj(monkeypatch):
+    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "adj")
+    monkeypatch.setattr(
+        llm,
+        "refresh_model_fields",
+        lambda: ["FrontText", "BackText", "GrammarTable", "Image"],
+    )
+    llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
+
+    responses = [
+        {"FrontText": "front"},
+        {"BackText": "back"},
+        {"sentence": "s"},
+        {"sentence_translation": "se"},
+        {"grammar_table": "adjtable"},
+        {"Image": "img"},
+    ]
+
+    monkeypatch.setattr(llm, "ask_llm_json", lambda prompt: responses.pop(0))
+
+    card = llm.generate_card("schnell", "de")
+
+    assert card["GrammarTable"] == "adjtable"
