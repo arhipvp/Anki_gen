@@ -96,13 +96,26 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
 
 
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
-    """Запрашиваем мини-грамматику; учитываем определённую часть речи."""
+    """Запрашиваем мини-грамматику в зависимости от части речи."""
     pos = pos_meta.get("pos") if pos_meta else None
-    if pos:
-        prompt = (
-            f"Provide grammar info for the {pos} '{card.word}'. "
-            'Return JSON {"grammar_table": "..."}'
-        )
+
+    templates = {
+        "noun": (
+            "Provide a 2x3 table of German articles for the noun '{word}'. "
+            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
+        ),
+        "verb": (
+            "List Infinitiv, Pr\u00e4teritum and Partizip II forms of the verb '{word}'. "
+            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
+        ),
+        "adj": (
+            "List Positiv, Komparativ and Superlativ forms of the adjective '{word}'. "
+            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
+        ),
+    }
+
+    if pos in templates:
+        prompt = templates[pos].format(word=card.word)
     else:
         prompt = (
             f"Provide grammar info for '{card.word}'. "
