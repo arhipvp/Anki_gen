@@ -1,7 +1,7 @@
 import pytest
 
 import bot
-from generator import RateLimitException
+from generator import RateLimitException, ParsingError
 
 
 class DummyMessage:
@@ -47,10 +47,10 @@ class DummyQuery:
 
 @pytest.mark.asyncio
 async def test_process_word_rate_limit(monkeypatch):
-    def fake_generate_card(word, lang):
+    def fake_build_card(word):
         raise RateLimitException("limit")
 
-    monkeypatch.setattr(bot, "generate_card", fake_generate_card)
+    monkeypatch.setattr(bot, "build_card", fake_build_card)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -63,10 +63,10 @@ async def test_process_word_rate_limit(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_process_word_card_none(monkeypatch):
-    def fake_generate_card(word, lang):
-        return None
+    def fake_build_card(word):
+        raise ParsingError("bad")
 
-    monkeypatch.setattr(bot, "generate_card", fake_generate_card)
+    monkeypatch.setattr(bot, "build_card", fake_build_card)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -105,7 +105,7 @@ async def test_process_phrase_translation(monkeypatch):
         raise AssertionError("generate_card should not be called for phrases")
 
     monkeypatch.setattr(bot, "generate_translation_card", fake_translate)
-    monkeypatch.setattr(bot, "generate_card", fake_generate)
+    monkeypatch.setattr(bot, "build_card", fake_generate)
 
     update = DummyUpdate()
     context = DummyContext()

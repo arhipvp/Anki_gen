@@ -24,7 +24,14 @@ ANKI_INSTRUCTION = _c.ANKI_INSTRUCTION
 logger = _c.logger
 init = _c.init
 
-from generator import generate_card, generate_image_prompt, generate_translation_card, RateLimitException
+from generator import (
+    generate_card,
+    generate_image_prompt,
+    generate_translation_card,
+    RateLimitException,
+    build_card,
+    ParsingError,
+)
 
 from .utils import (
     sanitize_html as _sanitize_html,
@@ -84,6 +91,8 @@ __all__ = [
     "generate_card",
     "generate_translation_card",
     "generate_image_prompt",
+    "build_card",
+    "ParsingError",
     "RateLimitException",
     "handle_photo",
     "handle_card_action",

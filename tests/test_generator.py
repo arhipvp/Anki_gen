@@ -1,4 +1,5 @@
 import generator
+import pytest
 
 def test_detect_prompt_key_noun():
     fields = ["artikel_d", "plural_d", "something"]
@@ -22,3 +23,31 @@ def test_detect_prompt_key_rich_card():
         "grammar_table",
     ]
     assert generator.detect_prompt_key(fields) == "prompt_rich_card"
+
+
+def test_build_card(monkeypatch):
+    responses = [
+        '{"translation": "компьютер"}',
+        '{"front_text": "**Computer** ist sehr gut Beispiel"}',
+        '{"back_text": "Перевод **Computer**"}',
+        '{"grammar_table": "<table>gramm</table>"}',
+        '{"image_prompt": "computer on desk"}',
+    ]
+
+    def fake_ask(prompt):
+        return responses.pop(0)
+
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+
+    card = generator.build_card("Computer")
+
+    assert card.translation == "компьютер"
+    assert "**Computer**" in card.front_text
+    assert "**Computer**" in card.back_text
+    assert card.image_prompt == "computer on desk"
+
+
+def test_build_card_bad_json(monkeypatch):
+    monkeypatch.setattr(generator.llm, "ask", lambda p: "{")
+    with pytest.raises(generator.ParsingError):
+        generator.build_card("Computer")

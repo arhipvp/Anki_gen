@@ -109,6 +109,30 @@ SYSTEM_JSON_ONLY = (
 JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
 
 
+def ask(prompt: str) -> str:
+    """Send ``prompt`` to the LLM and return raw text response."""
+    logger.debug("LLM prompt: %s", prompt[:200])
+    notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
+    messages = [{"role": "user", "content": prompt}]
+    try:
+        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        raw = response.choices[0].message.content.strip()
+    except RateLimitError as rl_exc:
+        raise RateLimitException(str(rl_exc)) from rl_exc
+    except openai.error.OpenAIError as api_exc:
+        status = getattr(api_exc, "http_status", "n/a")
+        if status == 429 or "rate limit" in str(api_exc).lower():
+            raise RateLimitException(str(api_exc)) from api_exc
+        logger.error("OpenAI API error %s: %s", status, api_exc)
+        raise
+    except Exception as exc:
+        logger.error("Failed to call LLM: %s", exc)
+        raise
+    logger.debug("LLM raw: %s", raw[:500])
+    notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{raw[:TRUNCATE_RESPONSE]}")
+    return raw
+
+
 def _extract_json(raw: str) -> Dict[str, str]:
     """Return the first JSON object found in ``raw``.
 

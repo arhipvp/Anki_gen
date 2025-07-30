@@ -1,10 +1,11 @@
 import os
 import re
+import dataclasses
 from pathlib import Path
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, constants
 from telegram.ext import ContextTypes
-from bot import RateLimitException
+from bot import RateLimitException, ParsingError
 from image_generator import generate_image
 from config import OPTIONAL_FIELD_PATTERNS
 from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTRUCTION
@@ -133,7 +134,15 @@ async def process_word(
             return
     else:
         try:
-            card = bot_pkg.generate_card(word, lang)
+            card_obj = bot_pkg.build_card(word)
+            logger.info("Built card object: %s", card_obj)
+            card = dataclasses.asdict(card_obj)
+        except ParsingError:
+            logger.error("Failed to build card", exc_info=True)
+            await update.message.reply_text(
+                "\u26a0\ufe0f Не удалось создать эту карточку, попробуйте ещё раз"
+            )
+            return
         except RateLimitException as exc:
             logger.error("Rate limit hit: %s", exc)
             await update.message.reply_text(RATE_LIMIT_MESSAGE)
