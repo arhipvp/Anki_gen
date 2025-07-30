@@ -3,6 +3,7 @@ import re
 import dataclasses
 from pathlib import Path
 import logging
+import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, constants
 from telegram.ext import ContextTypes
 from bot import RateLimitException, ParsingError
@@ -134,7 +135,7 @@ async def process_word(
             return
     else:
         try:
-            card_obj = bot_pkg.build_card(word)
+            card_obj = await asyncio.to_thread(bot_pkg.build_card, word)
             logger.info("Built card object: %s", card_obj)
             card = dataclasses.asdict(card_obj)
         except ParsingError:
@@ -146,6 +147,12 @@ async def process_word(
         except RateLimitException as exc:
             logger.error("Rate limit hit: %s", exc)
             await update.message.reply_text(RATE_LIMIT_MESSAGE)
+            return
+        except Exception as exc:
+            logger.error("Unexpected error while building card: %s", exc, exc_info=True)
+            await update.message.reply_text(
+                "\u26a0\ufe0f Не удалось создать карточку, попробуйте ещё раз позже"
+            )
             return
 
     logger.info("Generated card: %s", card)

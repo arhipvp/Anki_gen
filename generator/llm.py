@@ -9,7 +9,7 @@ from pathlib import Path
 from functools import lru_cache
 
 import openai
-from openai.error import RateLimitError
+from openai.error import RateLimitError, Timeout
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+REQUEST_TIMEOUT = float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30"))
 
 REQUEST_COUNT = 0
 
@@ -119,6 +120,7 @@ def ask(prompt: str) -> str:
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
+            request_timeout=REQUEST_TIMEOUT,
         )
         raw = response.choices[0].message.content.strip()
     except RateLimitError as rl_exc:
@@ -181,6 +183,7 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
+            request_timeout=REQUEST_TIMEOUT,
         )
         content = response.choices[0].message.content.strip()
         logger.debug("LLM raw response: %s", content)
@@ -206,7 +209,11 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         "Ответь одним словом: noun, verb, adj или other."
     )
     try:
-        resp = openai.ChatCompletion.create(model=MODEL_NAME, messages=[{"role": "user", "content": prompt}])
+        resp = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=[{"role": "user", "content": prompt}],
+            request_timeout=REQUEST_TIMEOUT,
+        )
         text = resp.choices[0].message.content.strip().lower()
     except Exception as exc:
         logger.error("Failed to detect part of speech: %s", exc)
@@ -320,7 +327,11 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
     )
 
     try:
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=messages,
+            request_timeout=REQUEST_TIMEOUT,
+        )
         translation = response.choices[0].message.content.strip()
         logger.debug("Translation LLM response: %s", translation)
         notify_admins(
@@ -384,7 +395,11 @@ def generate_image_prompt(word: str, lang: str) -> str:
     )
 
     try:
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        response = openai.ChatCompletion.create(
+            model=MODEL_NAME,
+            messages=messages,
+            request_timeout=REQUEST_TIMEOUT,
+        )
         prompt = response.choices[0].message.content.strip()
         logger.debug("Image prompt LLM response: %s", prompt)
         notify_admins(
