@@ -2,6 +2,8 @@ import base64
 import logging
 import os
 import re
+import subprocess
+import time
 from typing import Dict, List
 
 import requests
@@ -38,6 +40,31 @@ def check_anki_connect() -> bool:
         logger.error("Cannot connect to AnkiConnect: %s", exc)
         anki_available = False
         return False
+
+
+def ensure_anki_running(wait_seconds: int = 10) -> bool:
+    """Start Anki if it's not running and ensure AnkiConnect is available."""
+    if check_anki_connect():
+        return True
+
+    anki_cmd = os.getenv("ANKI_BINARY", "anki")
+    try:
+        subprocess.Popen(
+            [anki_cmd],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        logger.info("Launched Anki via '%s'", anki_cmd)
+    except Exception as exc:
+        logger.error("Failed to launch Anki: %s", exc)
+        return False
+
+    for _ in range(wait_seconds):
+        time.sleep(1)
+        if check_anki_connect():
+            return True
+    logger.error("Anki did not start within %s seconds", wait_seconds)
+    return False
 
 
 def _fetch_model_fields() -> List[str]:
@@ -113,6 +140,10 @@ def store_media_file(path: str) -> bool:
 
 def add_note_to_anki(card: Dict[str, str]) -> bool:
     """Add a new note to Anki via AnkiConnect."""
+
+    if not ensure_anki_running():
+        logger.error("Anki is not available and could not be started")
+        return False
 
     deck_name = os.getenv("ANKI_DECK_NAME", "MyAnkiDeck")
 

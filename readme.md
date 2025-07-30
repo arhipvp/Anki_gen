@@ -60,6 +60,7 @@ ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
 ANKI_MODEL_NAME=Basic (and reversed card)-7c609
+ANKI_BINARY=anki
 PROMPTS_FILE=prompts.json
 SUPPORTED_LANGUAGES=ru,de
 ENABLE_IMAGE_GENERATION=true
@@ -74,7 +75,7 @@ python main.py
 
 Установлен AnkiConnect
 
-Anki открыт и работает
+Anki запустится автоматически при необходимости
 
 Порт 8765 доступен для входящих запросов
 
