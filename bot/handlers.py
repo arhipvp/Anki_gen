@@ -137,7 +137,27 @@ async def process_word(
         try:
             card_obj = await asyncio.to_thread(bot_pkg.build_card, word)
             logger.info("Built card object: %s", card_obj)
-            card = dataclasses.asdict(card_obj)
+            raw = dataclasses.asdict(card_obj)
+            front_field = MODEL_FIELDS[0] if MODEL_FIELDS else "FrontText"
+            back_field = (
+                MODEL_FIELDS[1] if len(MODEL_FIELDS) > 1 else front_field
+            )
+            image_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            grammar_field = next(
+                (f for f in MODEL_FIELDS if "gram" in f.lower()),
+                None,
+            )
+            card = {
+                front_field: raw.get("front_text", ""),
+                back_field: raw.get("back_text", ""),
+            }
+            if image_field:
+                card[image_field] = raw.get("image_prompt", "")
+            if grammar_field:
+                card[grammar_field] = raw.get("grammar_table", "")
         except ParsingError:
             logger.error("Failed to build card", exc_info=True)
             await update.message.reply_text(
