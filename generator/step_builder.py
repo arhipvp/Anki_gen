@@ -17,7 +17,11 @@ def translate_word(card: Card) -> None:
     prompt = f"Translate the word '{card.word}' to Russian and return JSON"
     raw = llm.ask(prompt)
     data = safe_json(raw)
-    card.set_translation(data["translation"].strip())
+    try:
+        translation = data["translation"].strip()
+    except Exception as exc:
+        raise ParsingError("Missing 'translation'") from exc
+    card.set_translation(translation)
 
 
 def generate_sentence(card: Card) -> None:
