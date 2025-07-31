@@ -85,6 +85,16 @@ def _ensure_bold(word: str, text: str) -> str:
     """Wrap the first occurrence of ``word`` in ``text`` with **bold**."""
     if "**" in text or "<b>" in text:
         return text
+    # first try to highlight the article together with the word
+    article_re = (
+        r"\b(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|"
+        r"kein|keine|keinen|keinem|keiner|keines)\s+" + re.escape(word) + r"\b"
+    )
+    compiled_article = re.compile(article_re, re.IGNORECASE)
+    match = compiled_article.search(text)
+    if match:
+        return compiled_article.sub(lambda m: f"**{m.group(0)}**", text, count=1)
+
     pattern = re.compile(re.escape(word), re.IGNORECASE)
     return pattern.sub(lambda m: f"**{m.group(0)}**", text, count=1)
 
