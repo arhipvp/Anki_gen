@@ -30,7 +30,6 @@ def test_build_card(monkeypatch):
     responses = [
         '{"translation": "компьютер"}',
         '{"front_text": "**Computer** ist sehr gut Beispiel"}',
-        '{"back_text": "Перевод **Computer**"}',
         '{"grammar_table": "<table>gramm</table>"}',
         '{"image_prompt": "computer on desk"}',
     ]
@@ -39,6 +38,7 @@ def test_build_card(monkeypatch):
         return responses.pop(0)
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    monkeypatch.setattr(generator.llm, "translate_text", lambda t, s, tg: "Перевод **Computer**")
     monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
 
     card = generator.build_card("Computer")
@@ -74,12 +74,12 @@ def test_build_card_ru_swaps_word_and_translation(monkeypatch):
     responses = [
         '{"translation": "Apfel"}',
         '{"front_text": "**Apfel** ist ein sehr gutes Beispiel"}',
-        '{"back_text": "Перевод **Apfel**"}',
         '{"grammar_table": "<table>g</table>"}',
         '{"image_prompt": "apple"}',
     ]
 
     monkeypatch.setattr(generator.llm, "ask", lambda p: responses.pop(0))
+    monkeypatch.setattr(generator.llm, "translate_text", lambda t, s, tg: "Перевод **Apfel**")
     monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
 
     card = generator.build_card("яблоко")
