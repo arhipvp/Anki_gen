@@ -98,26 +98,23 @@ def generate_sentence(card: Card) -> None:
 
 
 def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
-    """Перевод предложения; ожидаем JSON с 'back_text'."""
-    prompt = (
-        f"Translate the sentence '{card.front_text}' from {src_lang} to {tgt_lang}. "
-        'Return JSON {"back_text": "<translation>"}'
-    )
-    logger.debug("LLM prompt: %s", prompt[:200])
+    """Перевод предложения через ``llm.translate_text``."""
     start = time.perf_counter()
-    raw = llm.ask(prompt)
-    duration = time.perf_counter() - start
-    logger.debug("RAW LLM response: %r", raw)
     status = "ok"
     try:
-        data = safe_json(raw)
-        text = _ensure_bold(card.translation or card.word, data["back_text"].strip())
+        translation = llm.translate_text(card.front_text, src_lang, tgt_lang)
+        if translation is None:
+            raise ParsingError("Empty translation")
+        text = _ensure_bold(card.translation or card.word, translation.strip())
         card.set_back_text(text)
-    except ParsingError as exc:
+        raw = translation
+    except Exception as exc:
         status = f"error:{exc}"
+        raw = str(exc)
         raise
     finally:
-        metrics.log("translate_sentence", prompt, raw, duration, status)
+        duration = time.perf_counter() - start
+        metrics.log("translate_sentence", card.front_text, raw, duration, status)
 
 
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
@@ -239,6 +236,8 @@ def build_card(word: str) -> Card:
         original = card.word
         card.word = card.translation
         card.translation = original
+        src_lang = "de"
+        tgt_lang = "ru"
     generate_sentence(card)
     translate_sentence(card, src_lang, tgt_lang)
     generate_grammar(card, {"pos": pos, "lang": src_lang})
