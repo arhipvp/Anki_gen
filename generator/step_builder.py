@@ -123,7 +123,15 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
 
     templates = {
         "noun": (
-            "Provide a 2x3 table of German articles for the noun '{word}'. "
+            "For the noun '{word}' create an HTML table with definite and"
+            " indefinite articles in Nominativ, Akkusativ and Dativ cases.\n"
+            "The table must have the form:\n"
+            "<table>\n"
+            "  <tr><th></th><th>der</th><th>ein</th></tr>\n"
+            "  <tr><td>Nominativ</td><td>der {word}</td><td>ein {word}</td></tr>\n"
+            "  <tr><td>Akkusativ</td><td>den {word}</td><td>einen {word}</td></tr>\n"
+            "  <tr><td>Dativ</td><td>dem {word}</td><td>einem {word}</td></tr>\n"
+            "</table>.\n"
             "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
         ),
         "verb": (
