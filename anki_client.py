@@ -2,13 +2,13 @@ import base64
 import logging
 import os
 import re
-import subprocess
 import time
 from typing import Dict, List
 
 import requests
 from requests import exceptions as req_exc
 from dotenv import load_dotenv
+from anki_launcher import start_anki_if_needed
 
 load_dotenv()
 
@@ -47,16 +47,7 @@ def ensure_anki_running(wait_seconds: int = 10) -> bool:
     if check_anki_connect():
         return True
 
-    anki_cmd = os.getenv("ANKI_BINARY", "anki")
-    try:
-        subprocess.Popen(
-            [anki_cmd],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        logger.info("Launched Anki via '%s'", anki_cmd)
-    except Exception as exc:
-        logger.error("Failed to launch Anki: %s", exc)
+    if not start_anki_if_needed():
         return False
 
     for _ in range(wait_seconds):
