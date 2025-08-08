@@ -1,0 +1,69 @@
+from typing import List, Optional
+from pydantic import BaseSettings, Field, validator
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded from environment variables."""
+
+    OPENROUTER_API_KEY: str = Field(..., env="OPENROUTER_API_KEY")
+    TELEGRAM_BOT_TOKEN: str = Field(..., env="TELEGRAM_BOT_TOKEN")
+    LLM_MODEL: str = Field("gpt-3.5-turbo", env="LLM_MODEL")
+    OPENROUTER_BASE_URL: str = Field(
+        "https://openrouter.ai/api/v1", env="OPENROUTER_BASE_URL"
+    )
+
+    SUPPORTED_LANGUAGES: List[str] = Field(
+        default_factory=lambda: ["ru", "de"], env="SUPPORTED_LANGUAGES"
+    )
+    ENABLE_IMAGE_GENERATION: bool = Field(
+        False, env="ENABLE_IMAGE_GENERATION"
+    )
+    IMAGE_GEN_PROVIDER: str = Field("genapi", env="IMAGE_GEN_PROVIDER")
+
+    ADMIN_IDS: List[int] = Field(default_factory=list, env="ADMIN_IDS")
+
+    GENAPI_URL: str = Field(
+        "https://gen-api.ru/model/sdxl-lightning/api", env="GENAPI_URL"
+    )
+    GENAPI_API_KEY: Optional[str] = Field(None, env="GENAPI_API_KEY")
+    GENAPI_WIDTH: int = Field(480, env="GENAPI_WIDTH")
+    GENAPI_HEIGHT: int = Field(480, env="GENAPI_HEIGHT")
+    GENAPI_STEPS: int = Field(10, env="GENAPI_STEPS")
+    GENAPI_GUIDANCE_SCALE: float = Field(5.0, env="GENAPI_GUIDANCE_SCALE")
+    GENAPI_NUM_IMAGES: int = Field(1, env="GENAPI_NUM_IMAGES")
+    GENAPI_STATUS_URL: str = Field(
+        "https://api.gen-api.ru/api/v1/request/get/", env="GENAPI_STATUS_URL"
+    )
+    GENAPI_POLL_DELAY: int = Field(3, env="GENAPI_POLL_DELAY")
+    GENAPI_MAX_POLLS: int = Field(20, env="GENAPI_MAX_POLLS")
+
+    ANKI_CONNECT_URL: str = Field(
+        "http://localhost:8765", env="ANKI_CONNECT_URL"
+    )
+    ANKI_MODEL_NAME: str = Field("Basic", env="ANKI_MODEL_NAME")
+    ANKI_BINARY: str = Field("anki", env="ANKI_BINARY")
+    ANKI_DECK_NAME: str = Field("MyAnkiDeck", env="ANKI_DECK_NAME")
+    ANKI_PATH: Optional[str] = Field(None, env="ANKI_PATH")
+
+    LOG_LEVEL: str = Field("DEBUG", env="LOG_LEVEL")
+    PROMPTS_FILE: str = Field("prompts.json", env="PROMPTS_FILE")
+    OPENAI_REQUEST_TIMEOUT: float = Field(30.0, env="OPENAI_REQUEST_TIMEOUT")
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+
+    @validator("ADMIN_IDS", pre=True)
+    def parse_admin_ids(cls, v):
+        if isinstance(v, str):
+            return [int(x.strip()) for x in v.split(",") if x.strip()]
+        return v
+
+    @validator("SUPPORTED_LANGUAGES", pre=True)
+    def parse_langs(cls, v):
+        if isinstance(v, str):
+            return [x.strip() for x in v.split(",") if x.strip()]
+        return v
+
+
+settings = Settings()

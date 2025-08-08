@@ -12,32 +12,28 @@ from dataclasses import dataclass
 import requests
 import openai
 from openai.error import OpenAIError
-from dotenv import load_dotenv
 from generator import _get_prompt
-
-load_dotenv()
+from settings import settings
 
 logger = logging.getLogger(__name__)
 
-GENAPI_URL = os.getenv("GENAPI_URL", "https://gen-api.ru/model/sdxl-lightning/api")
-ENABLE = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
-IMAGE_GEN_PROVIDER = os.getenv("IMAGE_GEN_PROVIDER", "genapi").lower()
+GENAPI_URL = settings.GENAPI_URL
+ENABLE = settings.ENABLE_IMAGE_GENERATION
+IMAGE_GEN_PROVIDER = settings.IMAGE_GEN_PROVIDER
 ANKI_MEDIA_DIR = Path("anki_media")
-GENAPI_API_KEY = os.getenv("GENAPI_API_KEY")
-GENAPI_WIDTH = int(os.getenv("GENAPI_WIDTH", 480))
-GENAPI_HEIGHT = int(os.getenv("GENAPI_HEIGHT", 480))
-GENAPI_STEPS = int(os.getenv("GENAPI_STEPS", 10))
-GENAPI_GUIDANCE_SCALE = float(os.getenv("GENAPI_GUIDANCE_SCALE", 5.0))
-GENAPI_NUM_IMAGES = int(os.getenv("GENAPI_NUM_IMAGES", 1))
-GENAPI_STATUS_URL = os.getenv(
-    "GENAPI_STATUS_URL", "https://api.gen-api.ru/api/v1/request/get/"
-)
-GENAPI_POLL_DELAY = int(os.getenv("GENAPI_POLL_DELAY", 3))
-GENAPI_MAX_POLLS = int(os.getenv("GENAPI_MAX_POLLS", 20))
+GENAPI_API_KEY = settings.GENAPI_API_KEY
+GENAPI_WIDTH = settings.GENAPI_WIDTH
+GENAPI_HEIGHT = settings.GENAPI_HEIGHT
+GENAPI_STEPS = settings.GENAPI_STEPS
+GENAPI_GUIDANCE_SCALE = settings.GENAPI_GUIDANCE_SCALE
+GENAPI_NUM_IMAGES = settings.GENAPI_NUM_IMAGES
+GENAPI_STATUS_URL = settings.GENAPI_STATUS_URL
+GENAPI_POLL_DELAY = settings.GENAPI_POLL_DELAY
+GENAPI_MAX_POLLS = settings.GENAPI_MAX_POLLS
 
-openai.api_key = os.getenv("OPENROUTER_API_KEY")
-openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+openai.api_key = settings.OPENROUTER_API_KEY
+openai.api_base = settings.OPENROUTER_BASE_URL
+MODEL_NAME = settings.LLM_MODEL
 
 DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
 DEFAULT_IMAGE_TEMPLATE = "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."

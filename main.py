@@ -1,4 +1,3 @@
-import os
 import subprocess
 import psutil
 import platform
@@ -8,11 +7,12 @@ import argparse
 from pathlib import Path
 from bot import run_bot, init as bot_init
 from prompt_manager import PromptManager
+from settings import settings
 
 
 def setup_logging(debug: bool = False) -> None:
     """Configure root logging handlers."""
-    log_level = "DEBUG" if debug else os.getenv("LOG_LEVEL", "DEBUG").upper()
+    log_level = "DEBUG" if debug else settings.LOG_LEVEL.upper()
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -46,11 +46,11 @@ def start_anki_if_needed():
     system = platform.system()
     try:
         if system == "Windows":
-            anki_path = os.getenv("ANKI_PATH", r"C:\Users\Володенька\AppData\Local\Programs\Anki\anki.exe")
+            anki_path = settings.ANKI_PATH or r"C:\Users\Володенька\AppData\Local\Programs\Anki\anki.exe"
         elif system == "Darwin":
             anki_path = "/Applications/Anki.app/Contents/MacOS/Anki"
         elif system == "Linux":
-            anki_path = "anki"  # Assume it's in PATH
+            anki_path = settings.ANKI_BINARY
         else:
             logger.warning("Unsupported OS for auto-starting Anki.")
             return
@@ -61,7 +61,7 @@ def start_anki_if_needed():
         logger.error("Failed to start Anki: %s", e)
 
 async def main() -> None:
-    prompts_path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+    prompts_path = Path(settings.PROMPTS_FILE)
     pm = PromptManager(prompts_path)
     bot_init(pm)
     app = await run_bot()

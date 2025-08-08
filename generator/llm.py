@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 import re
 import time
 from typing import Dict, List, Optional
@@ -11,18 +10,17 @@ from functools import lru_cache
 
 import openai
 from openai.error import RateLimitError, Timeout
-from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
 from . import prompts, metrics
+from settings import settings
 
-load_dotenv()
 logger = logging.getLogger(__name__)
 
-openai.api_key = os.getenv("OPENROUTER_API_KEY")
-openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
-REQUEST_TIMEOUT = float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30"))
+openai.api_key = settings.OPENROUTER_API_KEY
+openai.api_base = settings.OPENROUTER_BASE_URL
+MODEL_NAME = settings.LLM_MODEL
+REQUEST_TIMEOUT = settings.OPENAI_REQUEST_TIMEOUT
 
 REQUEST_COUNT = 0
 
