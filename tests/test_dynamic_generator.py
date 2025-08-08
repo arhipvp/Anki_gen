@@ -30,9 +30,9 @@ def test_generate_card_collects_fields(monkeypatch):
     responses = [
         {"word": "front"},
         {"translation": "back"},
-        {"sentence": "s"},
-        {"sentence_translation": "se"},
-        {"grammar_table": "table"},
+        {"sentence": "one two three **front** four five"},
+        {"sentence_translation": "один два три **back** четыре пять"},
+        {"grammar_table": "<table>table</table>"},
         {"image_prompt": "img"},
     ]
 
@@ -43,10 +43,10 @@ def test_generate_card_collects_fields(monkeypatch):
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
 
     card = llm.generate_card("Apfel", "de")
-    assert card["word"] == "front"
-    assert card["translation"] == "back"
-    assert "table" in card["grammar_table"]
-    assert card["image_prompt"] == "img"
+    assert card.word == "front"
+    assert card.translation == "back"
+    assert "table" in card.grammar_table
+    assert card.image_prompt == "img"
     # ensure all groups used
     assert len(calls) == 6
 
@@ -80,18 +80,19 @@ def test_generate_card_integration(monkeypatch):
         if "translation" in prompt and "sentence_translation" not in prompt:
             return {"translation": "t"}
         if "sentence_translation" in prompt:
-            return {"sentence_translation": "st"}
+            return {"sentence_translation": "один два три **t** четыре пять"}
         if "sentence" in prompt:
-            return {"sentence": "s"}
+            return {"sentence": "one two three **w** four five"}
         if "grammar_table" in prompt:
-            return {"grammar_table": "g"}
+            return {"grammar_table": "<table>g</table>"}
         return {"image_prompt": "i"}
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
     monkeypatch.setattr(anki_client, "add_note_to_anki", lambda card: True)
 
     card = llm.generate_card("Apfel", "de")
-    assert anki_client.add_note_to_anki(card)
+    fields = llm.card_to_anki_fields(card)
+    assert anki_client.add_note_to_anki(fields)
 
 
 def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
@@ -103,12 +104,12 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
     monkeypatch.setattr(llm, "translate_text", lambda w, s, t: "Apfel")
 
     responses = [
-        {"FrontText": "front"},
-        {"BackText": "back"},
+        {"word": "front"},
+        {"translation": "Apfel"},
         {},
         {},
-        {"GrammarTable": "table"},
-        {"Image": "img"},
+        {"grammar_table": "<table>table</table>"},
+        {"image_prompt": "img"},
     ]
 
     def fake_ask(prompt):
@@ -119,7 +120,7 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
 
     card = llm.generate_card("\u044f\u0431\u043b\u043e\u043a\u043e", "ru")
 
-    assert card["Translation"] == "Apfel"
+    assert card.translation == "Apfel"
     grammar_prompt = calls[4]
     assert "Apfel" in grammar_prompt
 
@@ -134,16 +135,16 @@ def test_generate_card_adj(monkeypatch):
     llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
 
     responses = [
-        {"FrontText": "front"},
-        {"BackText": "back"},
-        {"sentence": "s"},
-        {"sentence_translation": "se"},
-        {"grammar_table": "adjtable"},
-        {"Image": "img"},
+        {"word": "front"},
+        {"translation": "back"},
+        {"sentence": "one two three **front** four five"},
+        {"sentence_translation": "один два три **back** четыре пять"},
+        {"grammar_table": "<table>adjtable</table>"},
+        {"image_prompt": "img"},
     ]
 
     monkeypatch.setattr(llm, "ask_llm_json", lambda prompt: responses.pop(0))
 
     card = llm.generate_card("schnell", "de")
 
-    assert card["GrammarTable"] == "adjtable"
+    assert "adjtable" in card.grammar_table

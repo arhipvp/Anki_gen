@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
 from . import prompts, metrics
+from anki_gen.card import Card
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -284,8 +285,22 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     return "other"
 
 
-def generate_card(word: str, lang: str) -> Dict[str, str]:
-    """Generate card data using group prompts."""
+def card_to_anki_fields(card: Card) -> Dict[str, str]:
+    """Convert a ``Card`` object to a dict mapped to the current Anki model fields."""
+
+    data = {
+        "word": card.word,
+        "translation": card.translation,
+        "sentence": card.front_text,
+        "sentence_translation": card.back_text,
+        "grammar_table": card.grammar_table,
+        "image_prompt": card.image_prompt,
+    }
+    return _map_to_model_fields(data)
+
+
+def generate_card(word: str, lang: str) -> Card:
+    """Generate a :class:`~anki_gen.card.Card` using group prompts."""
     global MODEL_FIELDS, FIELD_MAPPING
 
     fresh = refresh_model_fields()
@@ -293,7 +308,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    result: Dict[str, str] = {}
+    collected: Dict[str, str] = {}
 
     pos = detect_part_of_speech(word, lang)
 
@@ -317,7 +332,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
             elif pos == "adj":
                 prompt_key = "grammar_adj"
             else:
-                result["grammar_table"] = ""
+                collected["grammar_table"] = ""
                 continue
         else:
             prompt_key = group
@@ -325,9 +340,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
 
-        sentence_text = result.get("sentence", "")
-
-        front_text = result.get("FrontText", "")
+        sentence_text = collected.get("sentence", "")
         use_word = word_de if group == "grammar" else word
 
         prompt = prompt_tmpl.format(
@@ -340,25 +353,27 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         logger.info("Prompt for %s: %s", group, prompt)
         data = ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
-        result.update(data)
+        collected.update(data)
 
-    # Map universal keys to actual model fields before validation
-    result = _map_to_model_fields(result)
+    if "sentence" in collected:
+        collected["sentence"] = _ensure_bold(word, collected["sentence"])
 
-    missing = [f for f in MODEL_FIELDS if f not in result]
-    if missing:
-        raise ValueError(f"Missing fields {missing}")
+    if "grammar_table" in collected:
+        collected["grammar_table"] = _postprocess_grammar(collected["grammar_table"])
 
-    if "sentence" in result:
-        result["sentence"] = _ensure_bold(word, result["sentence"])
+    card = Card(word=collected.get("word", word))
+    if "translation" in collected:
+        card.set_translation(collected["translation"])
+    if "sentence" in collected:
+        card.set_front_text(collected["sentence"])
+    if "sentence_translation" in collected:
+        card.set_back_text(collected["sentence_translation"])
+    if "grammar_table" in collected:
+        card.set_grammar_table(collected["grammar_table"])
+    if "image_prompt" in collected:
+        card.set_image_prompt(collected["image_prompt"])
 
-    if "grammar_table" in result:
-        result["grammar_table"] = _postprocess_grammar(result["grammar_table"])
-
-    if lang == "ru" and word_de:
-        result["Translation"] = word_de
-
-    return result
+    return card
 
 
 
