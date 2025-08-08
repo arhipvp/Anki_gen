@@ -2,13 +2,17 @@ import base64
 import logging
 import os
 import re
-import subprocess
 import time
 from typing import Dict, List
 
 import requests
 from requests import exceptions as req_exc
+from dotenv import load_dotenv
+from anki_launcher import start_anki_if_needed
+
 from settings import settings
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -17,11 +21,13 @@ def _md_to_html(text: str) -> str:
     """Convert simple Markdown bold (**text**) to HTML."""
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
+
 ANKI_CONNECT_URL = settings.ANKI_CONNECT_URL
 ANKI_MODEL_NAME = settings.ANKI_MODEL_NAME
 
 # Flag showing whether AnkiConnect is reachable
 anki_available: bool = False
+
 
 # Define connectivity check function
 def check_anki_connect() -> bool:
@@ -45,16 +51,7 @@ def ensure_anki_running(wait_seconds: int = 10) -> bool:
     if check_anki_connect():
         return True
 
-    anki_cmd = settings.ANKI_BINARY
-    try:
-        subprocess.Popen(
-            [anki_cmd],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        logger.info("Launched Anki via '%s'", anki_cmd)
-    except Exception as exc:
-        logger.error("Failed to launch Anki: %s", exc)
+    if not start_anki_if_needed():
         return False
 
     for _ in range(wait_seconds):
@@ -205,5 +202,3 @@ def sync_anki() -> bool:
     except Exception as exc:
         logger.error("Failed to sync Anki: %s", exc)
         return False
-
-

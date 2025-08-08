@@ -1,30 +1,55 @@
 import json
 import logging
+import os
 import re
 import time
 from typing import Dict, List, Optional
-
-from telegram_logger import notify_admins
 from pathlib import Path
 from functools import lru_cache
 
+from telegram_logger import notify_admins
+
 import openai
-from openai.error import RateLimitError, Timeout
+from openai.error import (
+    APIConnectionError,
+    APIError,
+    RateLimitError,
+    ServiceUnavailableError,
+    Timeout,
+)
+from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
 from . import prompts, metrics
-from settings import settings
+from anki_gen.card import Card
 
+# --- конфиг ---
+load_dotenv()
 logger = logging.getLogger(__name__)
 
-openai.api_key = settings.OPENROUTER_API_KEY
-openai.api_base = settings.OPENROUTER_BASE_URL
-MODEL_NAME = settings.LLM_MODEL
-REQUEST_TIMEOUT = settings.OPENAI_REQUEST_TIMEOUT
+# Пытаемся импортировать settings (если проект использует pydantic-настройки)
+try:
+    from settings import settings  # type: ignore
+except Exception:
+    settings = None  # fallback на .env
+
+# Единая точка конфигурации с приоритетом settings, затем .env/дефолты
+openai.api_key = (getattr(settings, "OPENROUTER_API_KEY", None)
+                  or os.getenv("OPENROUTER_API_KEY"))
+openai.api_base = (getattr(settings, "OPENROUTER_BASE_URL", None)
+                   or os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"))
+MODEL_NAME = (getattr(settings, "LLM_MODEL", None)
+              or os.getenv("LLM_MODEL", "gpt-3.5-turbo"))
+REQUEST_TIMEOUT = (getattr(settings, "OPENAI_REQUEST_TIMEOUT", None)
+                   or float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30")))
+MAX_RETRIES = (getattr(settings, "LLM_MAX_RETRIES", None)
+               or int(os.getenv("LLM_MAX_RETRIES", "3")))
+RETRY_BACKOFF = (getattr(settings, "LLM_RETRY_BACKOFF", None)
+                 or float(os.getenv("LLM_RETRY_BACKOFF", "1")))
 
 REQUEST_COUNT = 0
 
-# Load prompts and field groups once
+# --- загрузка вспомогательных файлов ---
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
@@ -34,8 +59,30 @@ with open(ROOT / "group_prompts.json", encoding="utf-8") as f:
 with open(ROOT / "field_groups.json", encoding="utf-8") as f:
     FIELD_GROUPS = json.load(f)
 
+
 class RateLimitException(Exception):
     """Raised when the LLM API rate limit is exceeded."""
+
+
+def _chat_completion_with_retries(**kwargs):
+    """Call OpenAI ChatCompletion with retries and exponential backoff."""
+    delay = RETRY_BACKOFF
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            return openai.ChatCompletion.create(**kwargs)
+        except (RateLimitError, Timeout, APIError, APIConnectionError, ServiceUnavailableError) as exc:
+            is_rate = (
+                isinstance(exc, RateLimitError)
+                or getattr(exc, "http_status", None) == 429
+                or "rate limit" in str(exc).lower()
+            )
+            if attempt == MAX_RETRIES:
+                if is_rate:
+                    raise RateLimitException(str(exc)) from exc
+                raise
+            logger.warning("LLM request failed (%s/%s): %s", attempt, MAX_RETRIES, exc)
+            time.sleep(delay)
+            delay *= 2
 
 
 MODEL_FIELDS: List[str] = get_model_fields()
@@ -83,7 +130,7 @@ def _ensure_bold(word: str, text: str) -> str:
     """Wrap the first occurrence of ``word`` in ``text`` with **bold**."""
     if "**" in text or "<b>" in text:
         return text
-    # first try to highlight the article together with the word
+    # сначала пробуем подсветить артикль вместе со словом
     article_re = (
         r"\b(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|"
         r"kein|keine|keinen|keinem|keiner|keines)\s+" + re.escape(word) + r"\b"
@@ -125,19 +172,17 @@ def ask(prompt: str) -> str:
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
     messages = [{"role": "user", "content": prompt}]
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
             request_timeout=REQUEST_TIMEOUT,
         )
         raw = response.choices[0].message.content.strip()
-    except RateLimitError as rl_exc:
-        raise RateLimitException(str(rl_exc)) from rl_exc
+    except RateLimitException:
+        raise
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
-        if status == 429 or "rate limit" in str(api_exc).lower():
-            raise RateLimitException(str(api_exc)) from api_exc
         logger.error("OpenAI API error %s: %s", status, api_exc)
         raise
     except Exception as exc:
@@ -151,8 +196,7 @@ def ask(prompt: str) -> str:
 def _extract_json(raw: str) -> Dict[str, str]:
     """Return the first JSON object found in ``raw``.
 
-    Removes code fences like `````json```.  Raises ``ValueError`` if no JSON
-    object can be extracted.
+    Removes code fences like ```json. Raises ``ValueError`` if no JSON found.
     """
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL).strip()
     try:
@@ -162,7 +206,6 @@ def _extract_json(raw: str) -> Dict[str, str]:
 
     try:
         from jsonfinder import jsonfinder
-
         for _, _, obj in jsonfinder(text, json_only=True):
             if isinstance(obj, dict):
                 logger.warning("Parsed JSON after fallback regex")
@@ -188,7 +231,7 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
     ]
 
     for attempt in range(2):
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
@@ -221,7 +264,7 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     start = time.perf_counter()
     status = "ok"
     try:
-        resp = openai.ChatCompletion.create(
+        resp = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": prompt}],
             request_timeout=REQUEST_TIMEOUT,
@@ -255,8 +298,21 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     return "other"
 
 
-def generate_card(word: str, lang: str) -> Dict[str, str]:
-    """Generate card data using group prompts."""
+def card_to_anki_fields(card: Card) -> Dict[str, str]:
+    """Convert a ``Card`` object to a dict mapped to the current Anki model fields."""
+    data = {
+        "word": card.word,
+        "translation": card.translation,
+        "sentence": card.front_text,
+        "sentence_translation": card.back_text,
+        "grammar_table": card.grammar_table,
+        "image_prompt": card.image_prompt,
+    }
+    return _map_to_model_fields(data)
+
+
+def generate_card(word: str, lang: str) -> Card:
+    """Generate a :class:`~anki_gen.card.Card` using group prompts."""
     global MODEL_FIELDS, FIELD_MAPPING
 
     fresh = refresh_model_fields()
@@ -264,7 +320,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    result: Dict[str, str] = {}
+    collected: Dict[str, str] = {}
 
     pos = detect_part_of_speech(word, lang)
 
@@ -288,7 +344,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
             elif pos == "adj":
                 prompt_key = "grammar_adj"
             else:
-                result["grammar_table"] = ""
+                collected["grammar_table"] = ""
                 continue
         else:
             prompt_key = group
@@ -296,9 +352,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         if not prompt_tmpl:
             raise ValueError(f"Prompt for group '{prompt_key}' not found")
 
-        sentence_text = result.get("sentence", "")
-
-        front_text = result.get("FrontText", "")
+        sentence_text = collected.get("sentence", "")
         use_word = word_de if group == "grammar" else word
 
         prompt = prompt_tmpl.format(
@@ -311,26 +365,27 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
         logger.info("Prompt for %s: %s", group, prompt)
         data = ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
-        result.update(data)
+        collected.update(data)
 
-    # Map universal keys to actual model fields before validation
-    result = _map_to_model_fields(result)
+    if "sentence" in collected:
+        collected["sentence"] = _ensure_bold(word, collected["sentence"])
 
-    missing = [f for f in MODEL_FIELDS if f not in result]
-    if missing:
-        raise ValueError(f"Missing fields {missing}")
+    if "grammar_table" in collected:
+        collected["grammar_table"] = _postprocess_grammar(collected["grammar_table"])
 
-    if "sentence" in result:
-        result["sentence"] = _ensure_bold(word, result["sentence"])
+    card = Card(word=collected.get("word", word))
+    if "translation" in collected:
+        card.set_translation(collected["translation"])
+    if "sentence" in collected:
+        card.set_front_text(collected["sentence"])
+    if "sentence_translation" in collected:
+        card.set_back_text(collected["sentence_translation"])
+    if "grammar_table" in collected:
+        card.set_grammar_table(collected["grammar_table"])
+    if "image_prompt" in collected:
+        card.set_image_prompt(collected["image_prompt"])
 
-    if "grammar_table" in result:
-        result["grammar_table"] = _postprocess_grammar(result["grammar_table"])
-
-    if lang == "ru" and word_de:
-        result["Translation"] = word_de
-
-    return result
-
+    return card
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
@@ -355,7 +410,7 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,
@@ -367,12 +422,10 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
             f" {MODEL_NAME}:\n" + translation
         )
         return translation
-    except RateLimitError as rl_exc:
-        raise RateLimitException(str(rl_exc)) from rl_exc
+    except RateLimitException:
+        raise
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
-        if status == 429 or "rate limit" in str(api_exc).lower():
-            raise RateLimitException(str(api_exc)) from api_exc
         logger.error("OpenAI API error %s: %s", status, api_exc)
         return None
     except Exception as exc:
@@ -392,11 +445,7 @@ def generate_translation_card(text: str, source_lang: str, target_lang: str) -> 
     if translation is None or len(MODEL_FIELDS) < 2:
         return None
 
-    logger.debug(
-        "Translation card: %s -> %s",
-        text,
-        translation,
-    )
+    logger.debug("Translation card: %s -> %s", text, translation)
 
     card = {MODEL_FIELDS[0]: _ensure_bold(text, text), MODEL_FIELDS[1]: translation}
     return card
@@ -423,7 +472,7 @@ def generate_image_prompt(word: str, lang: str) -> str:
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,
