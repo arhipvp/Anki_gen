@@ -48,7 +48,7 @@ def detect_language(text: str) -> str:
 
 # ───────────────────────── генераторы шагов ─────────────────────── #
 
-def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
+async def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
     base_prompt = (
         f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
@@ -58,7 +58,7 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
         logger.debug("LLM prompt: %s", prompt[:200])
         start = time.perf_counter()
-        raw = llm.ask(prompt)
+        raw = await llm.ask(prompt)
         duration = time.perf_counter() - start
         logger.debug("RAW LLM response: %r", raw)
         status = "ok"
@@ -74,7 +74,7 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
     raise ParsingError("Exceeded retries while translating word")
 
 
-def generate_sentence(card: Card) -> None:
+async def generate_sentence(card: Card) -> None:
     """Пример предложения; ожидаем JSON с 'front_text'."""
     prompt = (
         f"Create a sentence with the word '{card.word}' that contains at least five words. "
@@ -82,7 +82,7 @@ def generate_sentence(card: Card) -> None:
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = await llm.ask(prompt)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -97,12 +97,12 @@ def generate_sentence(card: Card) -> None:
         metrics.log("generate_sentence", prompt, raw, duration, status)
 
 
-def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
+async def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
     """Перевод предложения через ``llm.translate_text``."""
     start = time.perf_counter()
     status = "ok"
     try:
-        translation = llm.translate_text(card.front_text, src_lang, tgt_lang)
+        translation = await llm.translate_text(card.front_text, src_lang, tgt_lang)
         if translation is None:
             raise ParsingError("Empty translation")
         text = _ensure_bold(card.translation or card.word, translation.strip())
@@ -117,7 +117,7 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
         metrics.log("translate_sentence", card.front_text, raw, duration, status)
 
 
-def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
+async def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     """Запрашиваем мини-грамматику в зависимости от части речи."""
     pos = pos_meta.get("pos") if pos_meta else None
 
@@ -189,7 +189,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         )
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = await llm.ask(prompt)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -203,7 +203,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         metrics.log("generate_grammar", prompt, raw, duration, status)
 
 
-def generate_image_prompt(card: Card) -> None:
+async def generate_image_prompt(card: Card) -> None:
     """Короткий англ. промпт для генерации изображения; JSON с 'image_prompt'."""
     prompt = (
         f"Write an English image prompt (≤12 words) for the word '{card.word}'. "
@@ -211,7 +211,7 @@ def generate_image_prompt(card: Card) -> None:
     )
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = await llm.ask(prompt)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -227,7 +227,7 @@ def generate_image_prompt(card: Card) -> None:
 
 # ───────────────────────── сборщик карточки ─────────────────────── #
 
-def build_card(word: str) -> Card:
+async def build_card(word: str) -> Card:
     """Полный пятишаговый конвейер создания Card."""
     metrics.reset()
     card = Card(word=word)
@@ -237,18 +237,18 @@ def build_card(word: str) -> Card:
     tgt_lang = "de" if src_lang == "ru" else "ru"
 
     # часть речи понадобится для грамматической таблицы
-    pos = llm.detect_part_of_speech(card.word, src_lang)
+    pos = await llm.detect_part_of_speech(card.word, src_lang)
 
-    translate_word(card, src_lang, tgt_lang)
+    await translate_word(card, src_lang, tgt_lang)
     if src_lang == "ru" and card.translation:
         original = card.word
         card.word = card.translation
         card.translation = original
         src_lang = "de"
         tgt_lang = "ru"
-    generate_sentence(card)
-    translate_sentence(card, src_lang, tgt_lang)
-    generate_grammar(card, {"pos": pos, "lang": src_lang})
-    generate_image_prompt(card)
+    await generate_sentence(card)
+    await translate_sentence(card, src_lang, tgt_lang)
+    await generate_grammar(card, {"pos": pos, "lang": src_lang})
+    await generate_image_prompt(card)
 
     return card

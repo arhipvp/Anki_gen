@@ -26,7 +26,8 @@ def test_detect_prompt_key_rich_card():
     assert generator.detect_prompt_key(fields) == "prompt_rich_card"
 
 
-def test_build_card(monkeypatch):
+@pytest.mark.asyncio
+async def test_build_card(monkeypatch):
     responses = [
         '{"translation": "компьютер"}',
         '{"front_text": "**Computer** ist sehr gut Beispiel"}',
@@ -34,14 +35,18 @@ def test_build_card(monkeypatch):
         '{"image_prompt": "computer on desk"}',
     ]
 
-    def fake_ask(prompt):
+    async def fake_ask(prompt):
         return responses.pop(0)
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
-    monkeypatch.setattr(generator.llm, "translate_text", lambda t, s, tg: "Перевод **Computer**")
-    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
+    async def fake_translate(t, s, tg):
+        return "Перевод **Computer**"
+    async def fake_detect(w, l):
+        return "noun"
+    monkeypatch.setattr(generator.llm, "translate_text", fake_translate)
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", fake_detect)
 
-    card = generator.build_card("Computer")
+    card = await generator.build_card("Computer")
 
     assert card.translation == "компьютер"
     assert "**Computer**" in card.front_text
@@ -49,18 +54,26 @@ def test_build_card(monkeypatch):
     assert card.image_prompt == "computer on desk"
 
 
-def test_build_card_bad_json(monkeypatch):
-    monkeypatch.setattr(generator.llm, "ask", lambda p: "{")
-    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
+@pytest.mark.asyncio
+async def test_build_card_bad_json(monkeypatch):
+    async def fake_ask(p):
+        return "{"
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    async def fake_detect(w, l):
+        return "noun"
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", fake_detect)
     with pytest.raises(generator.ParsingError):
-        generator.build_card("Computer")
+        await generator.build_card("Computer")
 
 
-def test_translate_word_missing_field(monkeypatch):
-    monkeypatch.setattr(generator.llm, "ask", lambda p: '{"foo": "bar"}')
+@pytest.mark.asyncio
+async def test_translate_word_missing_field(monkeypatch):
+    async def fake_ask(p):
+        return '{"foo": "bar"}'
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
     card = Card(word="Computer")
     with pytest.raises(generator.ParsingError):
-        generator.translate_word(card, "de", "ru")
+        await generator.translate_word(card, "de", "ru")
 
 
 def test_image_prompt_limit():
@@ -70,7 +83,8 @@ def test_image_prompt_limit():
         card.set_image_prompt(long_prompt)
 
 
-def test_build_card_ru_swaps_word_and_translation(monkeypatch):
+@pytest.mark.asyncio
+async def test_build_card_ru_swaps_word_and_translation(monkeypatch):
     responses = [
         '{"translation": "Apfel"}',
         '{"front_text": "**Apfel** ist ein sehr gutes Beispiel"}',
@@ -78,11 +92,17 @@ def test_build_card_ru_swaps_word_and_translation(monkeypatch):
         '{"image_prompt": "apple"}',
     ]
 
-    monkeypatch.setattr(generator.llm, "ask", lambda p: responses.pop(0))
-    monkeypatch.setattr(generator.llm, "translate_text", lambda t, s, tg: "Перевод **Apfel**")
-    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
+    async def fake_ask(p):
+        return responses.pop(0)
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    async def fake_translate_apfel(t, s, tg):
+        return "Перевод **Apfel**"
+    async def fake_detect2(w, l):
+        return "noun"
+    monkeypatch.setattr(generator.llm, "translate_text", fake_translate_apfel)
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", fake_detect2)
 
-    card = generator.build_card("яблоко")
+    card = await generator.build_card("яблоко")
 
     assert card.word == "Apfel"
     assert card.translation == "яблоко"

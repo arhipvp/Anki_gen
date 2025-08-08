@@ -1,23 +1,25 @@
 import json
 import generator.llm as llm
 import anki_client
+import pytest
 
 
-def test_generate_card_collects_fields(monkeypatch):
+@pytest.mark.asyncio
+async def test_generate_card_collects_fields(monkeypatch):
     calls = []
-    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
-    monkeypatch.setattr(
-        llm,
-        "refresh_model_fields",
-        lambda: [
+    async def fake_detect(w, l):
+        return "noun"
+    monkeypatch.setattr(llm, "detect_part_of_speech", fake_detect)
+    async def fake_refresh():
+        return [
             "word",
             "translation",
             "sentence",
             "sentence_translation",
             "image_prompt",
             "grammar_table",
-        ],
-    )
+        ]
+    monkeypatch.setattr(llm, "refresh_model_fields", fake_refresh)
     llm.MODEL_FIELDS = [
         "word",
         "translation",
@@ -36,13 +38,13 @@ def test_generate_card_collects_fields(monkeypatch):
         {"image_prompt": "img"},
     ]
 
-    def fake_ask(prompt):
+    async def fake_ask(prompt):
         calls.append(prompt)
         return responses.pop(0)
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
 
-    card = llm.generate_card("Apfel", "de")
+    card = await llm.generate_card("Apfel", "de")
     assert card["word"] == "front"
     assert card["translation"] == "back"
     assert "table" in card["grammar_table"]
@@ -51,20 +53,21 @@ def test_generate_card_collects_fields(monkeypatch):
     assert len(calls) == 6
 
 
-def test_generate_card_integration(monkeypatch):
-    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
-    monkeypatch.setattr(
-        llm,
-        "refresh_model_fields",
-        lambda: [
+@pytest.mark.asyncio
+async def test_generate_card_integration(monkeypatch):
+    async def fake_detect(w, l):
+        return "noun"
+    monkeypatch.setattr(llm, "detect_part_of_speech", fake_detect)
+    async def fake_refresh():
+        return [
             "word",
             "translation",
             "sentence",
             "sentence_translation",
             "image_prompt",
             "grammar_table",
-        ],
-    )
+        ]
+    monkeypatch.setattr(llm, "refresh_model_fields", fake_refresh)
     llm.MODEL_FIELDS = [
         "word",
         "translation",
@@ -74,7 +77,7 @@ def test_generate_card_integration(monkeypatch):
         "grammar_table",
     ]
 
-    def fake_ask(prompt):
+    async def fake_ask(prompt):
         if "word" in prompt:
             return {"word": "w"}
         if "translation" in prompt and "sentence_translation" not in prompt:
@@ -88,19 +91,28 @@ def test_generate_card_integration(monkeypatch):
         return {"image_prompt": "i"}
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
-    monkeypatch.setattr(anki_client, "add_note_to_anki", lambda card: True)
+    async def fake_add(card):
+        return True
+    monkeypatch.setattr(anki_client, "add_note_to_anki", fake_add)
 
-    card = llm.generate_card("Apfel", "de")
-    assert anki_client.add_note_to_anki(card)
+    card = await llm.generate_card("Apfel", "de")
+    assert await anki_client.add_note_to_anki(card)
 
 
-def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
+@pytest.mark.asyncio
+async def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
     calls = []
-    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
-    monkeypatch.setattr(llm, "refresh_model_fields", lambda: ["FrontText", "BackText", "GrammarTable", "Image"])
+    async def fake_detect(w, l):
+        return "noun"
+    monkeypatch.setattr(llm, "detect_part_of_speech", fake_detect)
+    async def fake_refresh():
+        return ["FrontText", "BackText", "GrammarTable", "Image"]
+    monkeypatch.setattr(llm, "refresh_model_fields", fake_refresh)
     llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
 
-    monkeypatch.setattr(llm, "translate_text", lambda w, s, t: "Apfel")
+    async def fake_translate(w, s, t):
+        return "Apfel"
+    monkeypatch.setattr(llm, "translate_text", fake_translate)
 
     responses = [
         {"FrontText": "front"},
@@ -111,26 +123,27 @@ def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):
         {"Image": "img"},
     ]
 
-    def fake_ask(prompt):
+    async def fake_ask(prompt):
         calls.append(prompt)
         return responses.pop(0)
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
 
-    card = llm.generate_card("\u044f\u0431\u043b\u043e\u043a\u043e", "ru")
+    card = await llm.generate_card("\u044f\u0431\u043b\u043e\u043a\u043e", "ru")
 
     assert card["Translation"] == "Apfel"
     grammar_prompt = calls[4]
     assert "Apfel" in grammar_prompt
 
 
-def test_generate_card_adj(monkeypatch):
-    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "adj")
-    monkeypatch.setattr(
-        llm,
-        "refresh_model_fields",
-        lambda: ["FrontText", "BackText", "GrammarTable", "Image"],
-    )
+@pytest.mark.asyncio
+async def test_generate_card_adj(monkeypatch):
+    async def fake_detect(w, l):
+        return "adj"
+    monkeypatch.setattr(llm, "detect_part_of_speech", fake_detect)
+    async def fake_refresh():
+        return ["FrontText", "BackText", "GrammarTable", "Image"]
+    monkeypatch.setattr(llm, "refresh_model_fields", fake_refresh)
     llm.MODEL_FIELDS = ["FrontText", "BackText", "GrammarTable", "Image"]
 
     responses = [
@@ -142,8 +155,10 @@ def test_generate_card_adj(monkeypatch):
         {"Image": "img"},
     ]
 
-    monkeypatch.setattr(llm, "ask_llm_json", lambda prompt: responses.pop(0))
+    async def fake_ask(prompt):
+        return responses.pop(0)
+    monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
 
-    card = llm.generate_card("schnell", "de")
+    card = await llm.generate_card("schnell", "de")
 
     assert card["GrammarTable"] == "adjtable"

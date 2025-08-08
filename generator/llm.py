@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -7,10 +8,9 @@ from typing import Dict, List, Optional
 
 from telegram_logger import notify_admins
 from pathlib import Path
-from functools import lru_cache
 
 import openai
-from openai.error import RateLimitError, Timeout
+from openai.error import RateLimitError
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
@@ -121,13 +121,13 @@ SYSTEM_JSON_ONLY = (
 JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
 
 
-def ask(prompt: str) -> str:
+async def ask(prompt: str) -> str:
     """Send ``prompt`` to the LLM and return raw text response."""
     logger.debug("LLM prompt: %s", prompt[:200])
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
     messages = [{"role": "user", "content": prompt}]
     try:
-        response = openai.ChatCompletion.create(
+        response = await openai.ChatCompletion.acreate(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
@@ -179,7 +179,7 @@ def _extract_json(raw: str) -> Dict[str, str]:
     raise ValueError("No JSON found")
 
 
-def ask_llm_json(prompt: str) -> Dict[str, str]:
+async def ask_llm_json(prompt: str) -> Dict[str, str]:
     """Send prompt to LLM and parse JSON response."""
     logger.info("LLM prompt: %s", prompt)
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
@@ -190,7 +190,7 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
     ]
 
     for attempt in range(2):
-        response = openai.ChatCompletion.create(
+        response = await openai.ChatCompletion.acreate(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
@@ -211,9 +211,14 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
             raise
 
 
-@lru_cache(maxsize=128)
-def detect_part_of_speech(word: str, lang: str) -> str:
+POS_CACHE: Dict[tuple[str, str], str] = {}
+
+
+async def detect_part_of_speech(word: str, lang: str) -> str:
     """Detect part of speech using LLM (cached)."""
+    key = (word, lang)
+    if key in POS_CACHE:
+        return POS_CACHE[key]
     lang_display = {"ru": "русском", "de": "немецком"}.get(lang, lang)
     prompt = (
         f"Определи часть речи для слова '{word}' на {lang_display} языке. "
@@ -223,7 +228,7 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     start = time.perf_counter()
     status = "ok"
     try:
-        resp = openai.ChatCompletion.create(
+        resp = await openai.ChatCompletion.acreate(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": prompt}],
             request_timeout=REQUEST_TIMEOUT,
@@ -251,28 +256,30 @@ def detect_part_of_speech(word: str, lang: str) -> str:
         "intj": "intj",
         "sepverb": "sepverb",
     }
-    for key, val in mapping.items():
-        if key in text:
+    for key_word, val in mapping.items():
+        if key_word in text:
+            POS_CACHE[key] = val
             return val
+    POS_CACHE[key] = "other"
     return "other"
 
 
-def generate_card(word: str, lang: str) -> Dict[str, str]:
+async def generate_card(word: str, lang: str) -> Dict[str, str]:
     """Generate card data using group prompts."""
     global MODEL_FIELDS, FIELD_MAPPING
 
-    fresh = refresh_model_fields()
+    fresh = await refresh_model_fields()
     if fresh:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
     result: Dict[str, str] = {}
 
-    pos = detect_part_of_speech(word, lang)
+    pos = await detect_part_of_speech(word, lang)
 
     word_de = word
     if lang == "ru":
-        translated = translate_text(word, "ru", "de")
+        translated = await translate_text(word, "ru", "de")
         if translated:
             word_de = translated
 
@@ -311,7 +318,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
             sentence_text=sentence_text,
         )
         logger.info("Prompt for %s: %s", group, prompt)
-        data = ask_llm_json(prompt)
+        data = await ask_llm_json(prompt)
         logger.debug("Group %s -> fields %s -> response %s", group, fields, data)
         result.update(data)
 
@@ -335,7 +342,7 @@ def generate_card(word: str, lang: str) -> Dict[str, str]:
 
 
 
-def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
+async def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
     lang_names_en = {"ru": "Russian", "de": "German"}
     source_lang_name = lang_names_en.get(source_lang, source_lang)
     target_lang_name = lang_names_en.get(target_lang, target_lang)
@@ -357,7 +364,7 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = await openai.ChatCompletion.acreate(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,
@@ -382,15 +389,15 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
         return None
 
 
-def generate_translation_card(text: str, source_lang: str, target_lang: str) -> Optional[Dict[str, str]]:
+async def generate_translation_card(text: str, source_lang: str, target_lang: str) -> Optional[Dict[str, str]]:
     global MODEL_FIELDS, FIELD_MAPPING
 
-    fresh = refresh_model_fields()
+    fresh = await refresh_model_fields()
     if fresh:
         MODEL_FIELDS = fresh
         FIELD_MAPPING = _build_field_mapping(MODEL_FIELDS)
 
-    translation = translate_text(text, source_lang, target_lang)
+    translation = await translate_text(text, source_lang, target_lang)
     if translation is None or len(MODEL_FIELDS) < 2:
         return None
 
@@ -404,7 +411,7 @@ def generate_translation_card(text: str, source_lang: str, target_lang: str) -> 
     return card
 
 
-def generate_image_prompt(word: str, lang: str) -> str:
+async def generate_image_prompt(word: str, lang: str) -> str:
     if not word:
         return word
 
@@ -425,7 +432,7 @@ def generate_image_prompt(word: str, lang: str) -> str:
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = await openai.ChatCompletion.acreate(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,

@@ -47,7 +47,7 @@ class DummyQuery:
 
 @pytest.mark.asyncio
 async def test_process_word_rate_limit(monkeypatch):
-    def fake_build_card(word):
+    async def fake_build_card(word):
         raise RateLimitException("limit")
 
     monkeypatch.setattr(bot, "build_card", fake_build_card)
@@ -63,7 +63,7 @@ async def test_process_word_rate_limit(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_process_word_card_none(monkeypatch):
-    def fake_build_card(word):
+    async def fake_build_card(word):
         raise ParsingError("bad")
 
     monkeypatch.setattr(bot, "build_card", fake_build_card)
@@ -98,10 +98,10 @@ async def test_edit_message_text(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_process_phrase_translation(monkeypatch):
-    def fake_translate(text, src, tgt):
+    async def fake_translate(text, src, tgt):
         return {"Front": text, "Back": "перевод"}
 
-    def fake_generate(word, lang):
+    async def fake_generate(word, lang):
         raise AssertionError("generate_card should not be called for phrases")
 
     monkeypatch.setattr(bot, "generate_translation_card", fake_translate)
@@ -119,7 +119,7 @@ async def test_process_phrase_translation(monkeypatch):
 async def test_process_word_maps_fields(monkeypatch):
     from anki_gen.card import Card
 
-    def fake_build_card(word):
+    async def fake_build_card(word):
         c = Card(word=word)
         c.set_translation("перевод")
         c.set_front_text("one two three **word** four")

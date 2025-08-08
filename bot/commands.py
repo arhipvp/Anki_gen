@@ -141,9 +141,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if anki_client.check_anki_connect():
+    if await anki_client.check_anki_connect():
         global MODEL_FIELDS
-        MODEL_FIELDS[:] = refresh_model_fields() or MODEL_FIELDS
+        MODEL_FIELDS[:] = await refresh_model_fields() or MODEL_FIELDS
         await update.message.reply_text("\u2705 Anki подключен")
     else:
         await update.message.reply_text(ANKI_INSTRUCTION)

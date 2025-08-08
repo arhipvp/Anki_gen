@@ -128,14 +128,14 @@ async def process_word(
     if is_phrase:
         target_lang = "de" if lang == "ru" else "ru"
         try:
-            card = bot_pkg.generate_translation_card(word, lang, target_lang)
+            card = await bot_pkg.generate_translation_card(word, lang, target_lang)
         except RateLimitException as exc:
             logger.error("Rate limit hit: %s", exc)
             await update.message.reply_text(RATE_LIMIT_MESSAGE)
             return
     else:
         try:
-            card_obj = await asyncio.to_thread(bot_pkg.build_card, word)
+            card_obj = await bot_pkg.build_card(word)
             logger.info("Built card object: %s", card_obj)
             raw = dataclasses.asdict(card_obj)
             front_field = MODEL_FIELDS[0] if MODEL_FIELDS else "FrontText"
@@ -198,7 +198,7 @@ async def process_word(
         else:
             logger.warning("No image field found in model to store user photo")
             if os.path.isfile(image_path):
-                store_media_file(image_path)
+                await store_media_file(image_path)
                 img_tag = f'<img src="{os.path.basename(image_path)}" />'
             else:
                 img_tag = f'<img src="{image_path}" />'
@@ -212,7 +212,7 @@ async def process_word(
         context.user_data.pop("img_error", None)
     elif ENABLE_IMAGES and card:
         logger.info("Requesting AI image for '%s' (%s)", word, lang)
-        img_prompt = bot_pkg.generate_image_prompt(word, lang)
+        img_prompt = await bot_pkg.generate_image_prompt(word, lang)
         logger.debug("Image prompt: %s", img_prompt)
         img_result = generate_image(img_prompt)
         logger.debug("Image generation result: %s", img_result)
@@ -229,7 +229,7 @@ async def process_word(
             else:
                 logger.warning("No image field found in model")
                 if os.path.isfile(img_path):
-                    store_media_file(img_path)
+                    await store_media_file(img_path)
                     img_tag = f'<img src="{os.path.basename(img_path)}" />'
                 else:
                     img_tag = f'<img src="{img_path}" />'
@@ -356,7 +356,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             card[img_field] = img_path
         else:
             if os.path.isfile(img_path):
-                store_media_file(img_path)
+                await store_media_file(img_path)
                 img_tag = f'<img src="{os.path.basename(img_path)}" />'
             else:
                 img_tag = f'<img src="{img_path}" />'
@@ -434,7 +434,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if add_note_to_anki(card):
+        if await add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка добавлена в Anki")
         else:
             await _edit_message(
@@ -455,9 +455,9 @@ async def handle_card_action(
         try:
             if is_phrase:
                 target_lang = "de" if lang == "ru" else "ru"
-                new_card = bot_pkg.generate_translation_card(word, lang, target_lang)
+                new_card = await bot_pkg.generate_translation_card(word, lang, target_lang)
             else:
-                card_obj = bot_pkg.build_card(word)
+                card_obj = await bot_pkg.build_card(word)
                 logger.info("Built card object: %s", card_obj)
                 new_card = dataclasses.asdict(card_obj)
         except RateLimitException as exc:
@@ -489,7 +489,7 @@ async def handle_card_action(
             context.user_data.pop("img_error", None)
         elif ENABLE_IMAGES and new_card:
             logger.info("Regenerating image for '%s' (%s)", word, lang)
-            img_prompt = bot_pkg.generate_image_prompt(word, lang)
+            img_prompt = await bot_pkg.generate_image_prompt(word, lang)
             logger.debug("Image prompt: %s", img_prompt)
             img_result = generate_image(img_prompt)
             logger.debug("Image generation result: %s", img_result)
@@ -566,7 +566,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if add_note_to_anki(card):
+        if await add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка без картинки добавлена в Anki")
         else:
             await _edit_message(query, "\u26a0\ufe0f Не удалось добавить карточку в Anki")

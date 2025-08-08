@@ -1,4 +1,5 @@
 import generator.llm as llm
+import pytest
 
 
 def test_extract_json_cases():
@@ -11,7 +12,8 @@ def test_extract_json_cases():
         assert llm._extract_json(raw) == expected
 
 
-def test_ask_llm_json_retry(monkeypatch):
+@pytest.mark.asyncio
+async def test_ask_llm_json_retry(monkeypatch):
     responses = ["oops", "{\"d\":4}"]
     calls = []
 
@@ -23,13 +25,13 @@ def test_ask_llm_json_retry(monkeypatch):
         def __init__(self, content):
             self.choices = [Dummy(content)]
 
-    def fake_create(model=None, messages=None, **kwargs):
+    async def fake_acreate(model=None, messages=None, **kwargs):
         calls.append(messages)
         return Resp(responses.pop(0))
 
-    monkeypatch.setattr(llm.openai.ChatCompletion, "create", fake_create)
+    monkeypatch.setattr(llm.openai.ChatCompletion, "acreate", fake_acreate)
 
-    result = llm.ask_llm_json("prompt")
+    result = await llm.ask_llm_json("prompt")
     assert result == {"d": 4}
     assert len(calls) == 2
 
