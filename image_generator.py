@@ -14,6 +14,11 @@ import openai
 from openai.error import OpenAIError
 from dotenv import load_dotenv
 from generator import _get_prompt
+from generator.llm import (
+    RateLimitException,
+    _chat_completion_with_retries,
+    REQUEST_TIMEOUT,
+)
 
 load_dotenv()
 
@@ -70,11 +75,17 @@ def generate_image_prompt(word: str) -> Optional[str]:
         json.dumps(messages, indent=2, ensure_ascii=False),
     )
     try:
-        response = openai.ChatCompletion.create(model=MODEL_NAME, messages=messages)
+        response = _chat_completion_with_retries(
+            model=MODEL_NAME,
+            messages=messages,
+            request_timeout=REQUEST_TIMEOUT,
+        )
         prompt = response.choices[0].message.content.strip()
         logger.debug("Image prompt LLM response: %s", prompt)
         logger.info("Image prompt generated: %s", prompt)
         return prompt
+    except RateLimitException as exc:
+        logger.error("LLM rate limit while creating image prompt: %s", exc)
     except OpenAIError as exc:
         logger.error("LLM error while creating image prompt: %s", exc)
     except Exception as exc:
