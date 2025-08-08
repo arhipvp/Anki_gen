@@ -4,10 +4,10 @@ import os
 import re
 import time
 from typing import Dict, List, Optional
-
-from telegram_logger import notify_admins
 from pathlib import Path
 from functools import lru_cache
+
+from telegram_logger import notify_admins
 
 import openai
 from openai.error import (
@@ -23,19 +23,33 @@ from anki_client import get_model_fields, refresh_model_fields
 from . import prompts, metrics
 from anki_gen.card import Card
 
+# --- конфиг ---
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-openai.api_key = os.getenv("OPENROUTER_API_KEY")
-openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
-REQUEST_TIMEOUT = float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30"))
-MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "3"))
-RETRY_BACKOFF = float(os.getenv("LLM_RETRY_BACKOFF", "1"))
+# Пытаемся импортировать settings (если проект использует pydantic-настройки)
+try:
+    from settings import settings  # type: ignore
+except Exception:
+    settings = None  # fallback на .env
+
+# Единая точка конфигурации с приоритетом settings, затем .env/дефолты
+openai.api_key = (getattr(settings, "OPENROUTER_API_KEY", None)
+                  or os.getenv("OPENROUTER_API_KEY"))
+openai.api_base = (getattr(settings, "OPENROUTER_BASE_URL", None)
+                   or os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"))
+MODEL_NAME = (getattr(settings, "LLM_MODEL", None)
+              or os.getenv("LLM_MODEL", "gpt-3.5-turbo"))
+REQUEST_TIMEOUT = (getattr(settings, "OPENAI_REQUEST_TIMEOUT", None)
+                   or float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30")))
+MAX_RETRIES = (getattr(settings, "LLM_MAX_RETRIES", None)
+               or int(os.getenv("LLM_MAX_RETRIES", "3")))
+RETRY_BACKOFF = (getattr(settings, "LLM_RETRY_BACKOFF", None)
+                 or float(os.getenv("LLM_RETRY_BACKOFF", "1")))
 
 REQUEST_COUNT = 0
 
-# Load prompts and field groups once
+# --- загрузка вспомогательных файлов ---
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
@@ -44,6 +58,7 @@ with open(ROOT / "group_prompts.json", encoding="utf-8") as f:
 
 with open(ROOT / "field_groups.json", encoding="utf-8") as f:
     FIELD_GROUPS = json.load(f)
+
 
 class RateLimitException(Exception):
     """Raised when the LLM API rate limit is exceeded."""
@@ -115,7 +130,7 @@ def _ensure_bold(word: str, text: str) -> str:
     """Wrap the first occurrence of ``word`` in ``text`` with **bold**."""
     if "**" in text or "<b>" in text:
         return text
-    # first try to highlight the article together with the word
+    # сначала пробуем подсветить артикль вместе со словом
     article_re = (
         r"\b(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|"
         r"kein|keine|keinen|keinem|keiner|keines)\s+" + re.escape(word) + r"\b"
@@ -181,8 +196,7 @@ def ask(prompt: str) -> str:
 def _extract_json(raw: str) -> Dict[str, str]:
     """Return the first JSON object found in ``raw``.
 
-    Removes code fences like `````json```.  Raises ``ValueError`` if no JSON
-    object can be extracted.
+    Removes code fences like ```json. Raises ``ValueError`` if no JSON found.
     """
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL).strip()
     try:
@@ -192,7 +206,6 @@ def _extract_json(raw: str) -> Dict[str, str]:
 
     try:
         from jsonfinder import jsonfinder
-
         for _, _, obj in jsonfinder(text, json_only=True):
             if isinstance(obj, dict):
                 logger.warning("Parsed JSON after fallback regex")
@@ -287,7 +300,6 @@ def detect_part_of_speech(word: str, lang: str) -> str:
 
 def card_to_anki_fields(card: Card) -> Dict[str, str]:
     """Convert a ``Card`` object to a dict mapped to the current Anki model fields."""
-
     data = {
         "word": card.word,
         "translation": card.translation,
@@ -376,7 +388,6 @@ def generate_card(word: str, lang: str) -> Card:
     return card
 
 
-
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
     lang_names_en = {"ru": "Russian", "de": "German"}
     source_lang_name = lang_names_en.get(source_lang, source_lang)
@@ -434,11 +445,7 @@ def generate_translation_card(text: str, source_lang: str, target_lang: str) -> 
     if translation is None or len(MODEL_FIELDS) < 2:
         return None
 
-    logger.debug(
-        "Translation card: %s -> %s",
-        text,
-        translation,
-    )
+    logger.debug("Translation card: %s -> %s", text, translation)
 
     card = {MODEL_FIELDS[0]: _ensure_bold(text, text), MODEL_FIELDS[1]: translation}
     return card

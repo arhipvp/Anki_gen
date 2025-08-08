@@ -10,6 +10,8 @@ from requests import exceptions as req_exc
 from dotenv import load_dotenv
 from anki_launcher import start_anki_if_needed
 
+from settings import settings
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
@@ -19,11 +21,13 @@ def _md_to_html(text: str) -> str:
     """Convert simple Markdown bold (**text**) to HTML."""
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
-ANKI_CONNECT_URL = os.getenv("ANKI_CONNECT_URL", "http://localhost:8765")
-ANKI_MODEL_NAME = os.getenv("ANKI_MODEL_NAME", "Basic")
+
+ANKI_CONNECT_URL = settings.ANKI_CONNECT_URL
+ANKI_MODEL_NAME = settings.ANKI_MODEL_NAME
 
 # Flag showing whether AnkiConnect is reachable
 anki_available: bool = False
+
 
 # Define connectivity check function
 def check_anki_connect() -> bool:
@@ -136,7 +140,7 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         logger.error("Anki is not available and could not be started")
         return False
 
-    deck_name = os.getenv("ANKI_DECK_NAME", "MyAnkiDeck")
+    deck_name = settings.ANKI_DECK_NAME
 
     fields = {}
     for name in MODEL_FIELDS:
@@ -198,5 +202,3 @@ def sync_anki() -> bool:
     except Exception as exc:
         logger.error("Failed to sync Anki: %s", exc)
         return False
-
-

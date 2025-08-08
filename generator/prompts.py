@@ -1,9 +1,9 @@
-import os
 import logging
 from pathlib import Path
 from typing import List, Optional
 
 from prompt_manager import PromptManager
+from settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +94,7 @@ REQUIRED_KEYS = [
 def validate_prompts(langs: List[str]) -> bool:
     manager = PROMPT_MANAGER
     if manager is None:
-        path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+        path = Path(settings.PROMPTS_FILE)
         if path.exists():
             manager = PromptManager(path)
         else:
@@ -102,7 +102,7 @@ def validate_prompts(langs: List[str]) -> bool:
     for lang in langs:
         for key in REQUIRED_KEYS:
             if manager.get(lang, key) is None:
-                path = Path(os.getenv("PROMPTS_FILE", "prompts.json"))
+                path = Path(settings.PROMPTS_FILE)
                 if path.exists():
                     manager = PromptManager(path)
                     if manager.get(lang, key) is None:

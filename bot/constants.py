@@ -1,17 +1,14 @@
 import logging
-import os
-from dotenv import load_dotenv
 from prompt_manager import PromptManager
 import anki_client
 
 from generator import init as generator_init
+from settings import settings
 
-load_dotenv()
-
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-LANGS = os.getenv("SUPPORTED_LANGUAGES", "ru,de").split(",")
-ENABLE_IMAGES = os.getenv("ENABLE_IMAGE_GENERATION", "false").lower() == "true"
-ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
+TOKEN = settings.TELEGRAM_BOT_TOKEN
+LANGS = settings.SUPPORTED_LANGUAGES
+ENABLE_IMAGES = settings.ENABLE_IMAGE_GENERATION
+ADMIN_IDS = set(settings.ADMIN_IDS)
 
 PROMPT_MANAGER: PromptManager | None = None
 

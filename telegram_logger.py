@@ -1,13 +1,14 @@
-import os
 import logging
 from typing import Iterable
 
 import requests
 
+from settings import settings
+
 logger = logging.getLogger(__name__)
 
-_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-_ADMIN_IDS = [x.strip() for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()]
+_TOKEN = settings.TELEGRAM_BOT_TOKEN
+_ADMIN_IDS = [str(x) for x in settings.ADMIN_IDS]
 
 
 def notify_admins(text: str, chat_ids: Iterable[str] | None = None) -> None:
