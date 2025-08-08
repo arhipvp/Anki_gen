@@ -10,7 +10,13 @@ from pathlib import Path
 from functools import lru_cache
 
 import openai
-from openai.error import RateLimitError, Timeout
+from openai.error import (
+    APIConnectionError,
+    APIError,
+    RateLimitError,
+    ServiceUnavailableError,
+    Timeout,
+)
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
@@ -23,6 +29,8 @@ openai.api_key = os.getenv("OPENROUTER_API_KEY")
 openai.api_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 MODEL_NAME = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
 REQUEST_TIMEOUT = float(os.getenv("OPENAI_REQUEST_TIMEOUT", "30"))
+MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "3"))
+RETRY_BACKOFF = float(os.getenv("LLM_RETRY_BACKOFF", "1"))
 
 REQUEST_COUNT = 0
 
@@ -38,6 +46,27 @@ with open(ROOT / "field_groups.json", encoding="utf-8") as f:
 
 class RateLimitException(Exception):
     """Raised when the LLM API rate limit is exceeded."""
+
+
+def _chat_completion_with_retries(**kwargs):
+    """Call OpenAI ChatCompletion with retries and exponential backoff."""
+    delay = RETRY_BACKOFF
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            return openai.ChatCompletion.create(**kwargs)
+        except (RateLimitError, Timeout, APIError, APIConnectionError, ServiceUnavailableError) as exc:
+            is_rate = (
+                isinstance(exc, RateLimitError)
+                or getattr(exc, "http_status", None) == 429
+                or "rate limit" in str(exc).lower()
+            )
+            if attempt == MAX_RETRIES:
+                if is_rate:
+                    raise RateLimitException(str(exc)) from exc
+                raise
+            logger.warning("LLM request failed (%s/%s): %s", attempt, MAX_RETRIES, exc)
+            time.sleep(delay)
+            delay *= 2
 
 
 MODEL_FIELDS: List[str] = get_model_fields()
@@ -127,19 +156,17 @@ def ask(prompt: str) -> str:
     notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
     messages = [{"role": "user", "content": prompt}]
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
             request_timeout=REQUEST_TIMEOUT,
         )
         raw = response.choices[0].message.content.strip()
-    except RateLimitError as rl_exc:
-        raise RateLimitException(str(rl_exc)) from rl_exc
+    except RateLimitException:
+        raise
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
-        if status == 429 or "rate limit" in str(api_exc).lower():
-            raise RateLimitException(str(api_exc)) from api_exc
         logger.error("OpenAI API error %s: %s", status, api_exc)
         raise
     except Exception as exc:
@@ -190,7 +217,7 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
     ]
 
     for attempt in range(2):
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             response_format={"type": "json_object"},
@@ -223,7 +250,7 @@ def detect_part_of_speech(word: str, lang: str) -> str:
     start = time.perf_counter()
     status = "ok"
     try:
-        resp = openai.ChatCompletion.create(
+        resp = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": prompt}],
             request_timeout=REQUEST_TIMEOUT,
@@ -357,7 +384,7 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,
@@ -369,12 +396,10 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[st
             f" {MODEL_NAME}:\n" + translation
         )
         return translation
-    except RateLimitError as rl_exc:
-        raise RateLimitException(str(rl_exc)) from rl_exc
+    except RateLimitException:
+        raise
     except openai.error.OpenAIError as api_exc:
         status = getattr(api_exc, "http_status", "n/a")
-        if status == 429 or "rate limit" in str(api_exc).lower():
-            raise RateLimitException(str(api_exc)) from api_exc
         logger.error("OpenAI API error %s: %s", status, api_exc)
         return None
     except Exception as exc:
@@ -425,7 +450,7 @@ def generate_image_prompt(word: str, lang: str) -> str:
     )
 
     try:
-        response = openai.ChatCompletion.create(
+        response = _chat_completion_with_retries(
             model=MODEL_NAME,
             messages=messages,
             request_timeout=REQUEST_TIMEOUT,
