@@ -107,6 +107,129 @@ async def send_card_message(
 # ------------- функции обработки слова и изображений ------------- #
 
 
+def detect_language_and_phrase(word: str) -> tuple[str, bool]:
+    """Определить язык слова и является ли оно фразой."""
+    lang = LANGS[0]
+    if re.search(r"[а-яА-Я]", word) and "ru" in LANGS:
+        lang = "ru"
+    elif re.search(r"[a-zA-Z]", word) and "de" in LANGS:
+        lang = "de"
+    is_phrase = len(re.findall(r"\b\w+\b", word)) > 2
+    return lang, is_phrase
+
+
+async def build_card_for_word(word: str, lang: str, is_phrase: bool) -> dict | None:
+    """Сгенерировать карточку для слова или фразы."""
+    if is_phrase:
+        target_lang = "de" if lang == "ru" else "ru"
+        return bot_pkg.generate_translation_card(word, lang, target_lang)
+
+    card_obj = await asyncio.to_thread(bot_pkg.build_card, word)
+    raw = dataclasses.asdict(card_obj)
+
+    front_field = MODEL_FIELDS[0] if MODEL_FIELDS else "FrontText"
+    back_field = MODEL_FIELDS[1] if len(MODEL_FIELDS) > 1 else front_field
+    image_field = next(
+        (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+        None,
+    )
+    grammar_field = next(
+        (f for f in MODEL_FIELDS if "gram" in f.lower()),
+        None,
+    )
+    card = {
+        front_field: raw.get("front_text", ""),
+        back_field: raw.get("back_text", ""),
+    }
+    if image_field:
+        card[image_field] = raw.get("image_prompt", "")
+    if grammar_field:
+        card[grammar_field] = raw.get("grammar_table", "")
+    return card
+
+
+def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> dict:
+    """Добавить изображение к карточке.
+
+    Возвращает обновлённую карточку с техническими полями ``_img_path`` и
+    ``_img_error`` для дальнейшего использования.
+    """
+    img_error = None
+    img_used: str | None = None
+
+    if card and image_path:
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+            None,
+        )
+        if img_field:
+            card[img_field] = image_path
+        else:
+            if os.path.isfile(image_path):
+                store_media_file(image_path)
+                img_tag = f'<img src="{os.path.basename(image_path)}" />'
+            else:
+                img_tag = f'<img src="{image_path}" />'
+            back_field = next(
+                (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                MODEL_FIELDS[-1],
+            )
+            card[back_field] = card.get(back_field, "") + "\n" + img_tag
+        img_used = image_path
+    elif ENABLE_IMAGES and card:
+        img_prompt = bot_pkg.generate_image_prompt(word, lang)
+        img_result = generate_image(img_prompt)
+        img_path = img_result.path
+        if img_path:
+            img_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            if img_field:
+                card[img_field] = img_path
+            else:
+                if os.path.isfile(img_path):
+                    store_media_file(img_path)
+                    img_tag = f'<img src="{os.path.basename(img_path)}" />'
+                else:
+                    img_tag = f'<img src="{img_path}" />'
+                back_field = next(
+                    (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                    MODEL_FIELDS[-1],
+                )
+                card[back_field] = card.get(back_field, "") + "\n" + img_tag
+            img_used = img_path
+        else:
+            img_error = img_result.error
+            img_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            if img_field:
+                card.pop(img_field, None)
+
+    card["_img_path"] = img_used
+    card["_img_error"] = img_error
+    return card
+
+
+def build_card_keyboard(img_error: bool) -> InlineKeyboardMarkup:
+    """Создать клавиатуру для карточки."""
+    keyboard = [
+        [
+            InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
+            InlineKeyboardButton("\u267b\ufe0f Перегенерировать", callback_data="regen"),
+        ],
+        [
+            InlineKeyboardButton("\U0001f58a\ufe0f Описать картинку", callback_data="prompt"),
+            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
+        ],
+        [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
+    ]
+    _ = img_error  # зарезервировано на будущее
+    return InlineKeyboardMarkup(keyboard)
+
+
 async def process_word(
     word: str,
     update: Update,
@@ -117,63 +240,26 @@ async def process_word(
     word = word.strip()
     logger.info("Processing word: %s", word)
 
-    lang = LANGS[0]
-    if re.search(r"[а-яА-Я]", word) and "ru" in LANGS:
-        lang = "ru"
-    elif re.search(r"[a-zA-Z]", word) and "de" in LANGS:
-        lang = "de"
+    lang, is_phrase = detect_language_and_phrase(word)
 
-    is_phrase = len(re.findall(r"\b\w+\b", word)) > 2
-
-    if is_phrase:
-        target_lang = "de" if lang == "ru" else "ru"
-        try:
-            card = bot_pkg.generate_translation_card(word, lang, target_lang)
-        except RateLimitException as exc:
-            logger.error("Rate limit hit: %s", exc)
-            await update.message.reply_text(RATE_LIMIT_MESSAGE)
-            return
-    else:
-        try:
-            card_obj = await asyncio.to_thread(bot_pkg.build_card, word)
-            logger.info("Built card object: %s", card_obj)
-            raw = dataclasses.asdict(card_obj)
-            front_field = MODEL_FIELDS[0] if MODEL_FIELDS else "FrontText"
-            back_field = (
-                MODEL_FIELDS[1] if len(MODEL_FIELDS) > 1 else front_field
-            )
-            image_field = next(
-                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
-                None,
-            )
-            grammar_field = next(
-                (f for f in MODEL_FIELDS if "gram" in f.lower()),
-                None,
-            )
-            card = {
-                front_field: raw.get("front_text", ""),
-                back_field: raw.get("back_text", ""),
-            }
-            if image_field:
-                card[image_field] = raw.get("image_prompt", "")
-            if grammar_field:
-                card[grammar_field] = raw.get("grammar_table", "")
-        except ParsingError:
-            logger.error("Failed to build card", exc_info=True)
-            await update.message.reply_text(
-                "\u26a0\ufe0f Не удалось создать эту карточку, попробуйте ещё раз"
-            )
-            return
-        except RateLimitException as exc:
-            logger.error("Rate limit hit: %s", exc)
-            await update.message.reply_text(RATE_LIMIT_MESSAGE)
-            return
-        except Exception as exc:
-            logger.error("Unexpected error while building card: %s", exc, exc_info=True)
-            await update.message.reply_text(
-                "\u26a0\ufe0f Не удалось создать карточку, попробуйте ещё раз позже"
-            )
-            return
+    try:
+        card = await build_card_for_word(word, lang, is_phrase)
+    except ParsingError:
+        logger.error("Failed to build card", exc_info=True)
+        await update.message.reply_text(
+            "\u26a0\ufe0f Не удалось создать эту карточку, попробуйте ещё раз"
+        )
+        return
+    except RateLimitException as exc:
+        logger.error("Rate limit hit: %s", exc)
+        await update.message.reply_text(RATE_LIMIT_MESSAGE)
+        return
+    except Exception as exc:
+        logger.error("Unexpected error while building card: %s", exc, exc_info=True)
+        await update.message.reply_text(
+            "\u26a0\ufe0f Не удалось создать карточку, попробуйте ещё раз позже"
+        )
+        return
 
     logger.info("Generated card: %s", card)
 
@@ -186,73 +272,18 @@ async def process_word(
         )
         return
 
-    if card and image_path:
-        img_field = next(
-            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
-            None,
-        )
-        if img_field:
-            card[img_field] = image_path
-            logger.info("Added user image to card field '%s'", img_field)
-            context.user_data.pop("img_error", None)
-        else:
-            logger.warning("No image field found in model to store user photo")
-            if os.path.isfile(image_path):
-                store_media_file(image_path)
-                img_tag = f'<img src="{os.path.basename(image_path)}" />'
-            else:
-                img_tag = f'<img src="{image_path}" />'
-            back_field = next(
-                (f for f in MODEL_FIELDS if f.lower().startswith("back")),
-                MODEL_FIELDS[-1],
-            )
-            card[back_field] = card.get(back_field, "") + "\n" + img_tag
-        # Skip AI image generation if user already provided a picture
-        logger.info("User image supplied. Skipping AI image generation")
+    card = attach_image(card, word, lang, image_path)
+    img_error = card.pop("_img_error", None)
+    img_path_used = card.pop("_img_path", None)
+
+    if img_error:
+        context.user_data["img_error"] = img_error
+    else:
         context.user_data.pop("img_error", None)
-    elif ENABLE_IMAGES and card:
-        logger.info("Requesting AI image for '%s' (%s)", word, lang)
-        img_prompt = bot_pkg.generate_image_prompt(word, lang)
-        logger.debug("Image prompt: %s", img_prompt)
-        img_result = generate_image(img_prompt)
-        logger.debug("Image generation result: %s", img_result)
-        img_path = img_result.path
-        if img_path:
-            img_field = next(
-                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
-                None,
-            )
-            if img_field:
-                card[img_field] = img_path
-                logger.info("Image added to card field '%s': %s", img_field, img_path)
-                context.user_data.pop("img_error", None)
-            else:
-                logger.warning("No image field found in model")
-                if os.path.isfile(img_path):
-                    store_media_file(img_path)
-                    img_tag = f'<img src="{os.path.basename(img_path)}" />'
-                else:
-                    img_tag = f'<img src="{img_path}" />'
-                back_field = next(
-                    (f for f in MODEL_FIELDS if f.lower().startswith("back")),
-                    MODEL_FIELDS[-1],
-                )
-                card[back_field] = card.get(back_field, "") + "\n" + img_tag
-        else:
-            logger.warning("Image generation failed, proceeding without it")
-            if img_result.error:
-                logger.error("Image generation error: %s", img_result.error)
-            context.user_data["img_error"] = img_result.error
-            img_field = next(
-                (
-                    f
-                    for f in MODEL_FIELDS
-                    if f.lower() in ("image", "picture", "img")
-                ),
-                None,
-            )
-            if img_field:
-                card.pop(img_field, None)
+    if img_path_used:
+        context.user_data["image_path"] = img_path_used
+    else:
+        context.user_data.pop("image_path", None)
 
     if not card:
         logger.warning("Invalid card structure: %s", card)
@@ -284,33 +315,14 @@ async def process_word(
     context.user_data["generated_card"] = card
     context.user_data["word"] = word
     context.user_data["lang"] = lang
-    if image_path:
-        context.user_data["image_path"] = image_path
-    else:
-        context.user_data.pop("image_path", None)
 
-    keyboard = [
-        [
-            InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-            InlineKeyboardButton(
-                "\u267b\ufe0f Перегенерировать", callback_data="regen"
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
-            ),
-            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
-        ],
-        [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
+    reply_markup = build_card_keyboard(bool(img_error))
     await send_card_message(
         update.message,
         card,
         reply_markup,
-        context.user_data.get("image_path"),
-        context.user_data.get("img_error"),
+        img_path_used,
+        img_error,
     )
 
 
@@ -368,28 +380,13 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         context.user_data["generated_card"] = card
         context.user_data["image_path"] = img_path
         context.user_data.pop("img_error", None)
-        keyboard = [
-            [
-                InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-                InlineKeyboardButton(
-                    "\u267b\ufe0f Перегенерировать", callback_data="regen"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
-                ),
-                InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
-            ],
-            [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+        reply_markup = build_card_keyboard(False)
         await send_card_message(
             update.message,
             card,
             reply_markup,
             img_path,
-            context.user_data.get("img_error"),
+            None,
         )
         return
 
