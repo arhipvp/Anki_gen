@@ -61,10 +61,10 @@ class DummyQuery:
 
 @pytest.mark.asyncio
 async def test_process_word_rate_limit(monkeypatch):
-    def fake_build_card(word):
+    async def fake_builder(word, lang, is_phrase):
         raise RateLimitException("limit")
 
-    monkeypatch.setattr(bot, "build_card", fake_build_card)
+    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_builder)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -77,10 +77,10 @@ async def test_process_word_rate_limit(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_process_word_card_none(monkeypatch):
-    def fake_build_card(word):
+    async def fake_builder(word, lang, is_phrase):
         raise ParsingError("bad")
 
-    monkeypatch.setattr(bot, "build_card", fake_build_card)
+    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_builder)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -115,11 +115,11 @@ async def test_process_phrase_translation(monkeypatch):
     def fake_translate(text, src, tgt):
         return {"Front": text, "Back": "перевод"}
 
-    def fake_generate(word, lang):
-        raise AssertionError("generate_card should not be called for phrases")
+    def fake_build(word):
+        raise AssertionError("build_card should not be called for phrases")
 
-    monkeypatch.setattr(bot, "generate_translation_card", fake_translate)
-    monkeypatch.setattr(bot, "build_card", fake_generate)
+    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_translation_card", fake_translate)
+    monkeypatch.setattr(bot.handlers.bot_pkg, "build_card", fake_build)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -204,3 +204,79 @@ def test_sanitize_html_multiline_table():
 
 def test_clean_caption():
     assert "<" not in bot.clean_caption("foo<br>bar")
+
+
+def test_detect_language_and_phrase(monkeypatch):
+    monkeypatch.setattr(bot.handlers, "LANGS", ["de", "ru"])
+    lang, is_phrase = bot.detect_language_and_phrase("word")
+    assert lang == "de" and not is_phrase
+    lang2, is_phrase2 = bot.detect_language_and_phrase("это просто тест")
+    assert lang2 == "ru" and is_phrase2
+
+
+@pytest.mark.asyncio
+async def test_build_card_for_word_phrase(monkeypatch):
+    def fake_translate(text, src, tgt):
+        return {"Front": text, "Back": "перевод"}
+
+    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_translation_card", fake_translate)
+    card = await bot.build_card_for_word("foo bar baz", "ru", True)
+    assert card["Front"] == "foo bar baz"
+
+
+@pytest.mark.asyncio
+async def test_build_card_for_word_word(monkeypatch):
+    from anki_gen.card import Card
+
+    def fake_build_card(word):
+        return Card(
+            word=word,
+            translation="tr",
+            front_text="one two three **front** four",
+            back_text="один два **back** три четыре",
+            image_prompt="img",
+            grammar_table="",
+        )
+
+    monkeypatch.setattr(bot.handlers.bot_pkg, "build_card", fake_build_card)
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image", "Grammar"])
+    card = await bot.build_card_for_word("w", "de", False)
+    assert card["Image"] == "img" and card["Front"] == "one two three **front** four"
+
+
+def test_attach_image_with_user_path(monkeypatch):
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    card = {"Front": "f", "Back": "b"}
+    result = bot.attach_image(card, "w", "de", "user.png")
+    assert result["Image"] == "user.png"
+    assert result["_img_path"] == "user.png"
+    assert result["_img_error"] is None
+
+
+def test_attach_image_generate(monkeypatch):
+    class Res:
+        path = "gen.png"
+        error = None
+
+    def fake_generate(prompt):
+        return Res()
+
+    def fake_prompt(word, lang):
+        return "p"
+
+    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", True)
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(bot.handlers, "generate_image", fake_generate)
+    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_image_prompt", fake_prompt)
+    card = {"Front": "f", "Back": "b"}
+    result = bot.attach_image(card, "w", "de", None)
+    assert result["Image"] == "gen.png"
+    assert result["_img_path"] == "gen.png"
+
+
+def test_build_card_keyboard():
+    from telegram import InlineKeyboardMarkup
+
+    markup = bot.build_card_keyboard(False)
+    assert isinstance(markup, InlineKeyboardMarkup)
+    assert len(markup.inline_keyboard) == 3

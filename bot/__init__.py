@@ -53,6 +53,10 @@ from .handlers import (
     handle_word,
     handle_photo,
     handle_card_action,
+    detect_language_and_phrase,
+    build_card_for_word,
+    attach_image,
+    build_card_keyboard,
 )
 
 from .app import run_bot, main
@@ -63,6 +67,10 @@ __all__ = [
     "init",
     "process_word",
     "send_card_message",
+    "detect_language_and_phrase",
+    "build_card_for_word",
+    "attach_image",
+    "build_card_keyboard",
     "handle_word",
     "generate_card",
     "generate_translation_card",
