@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     )
     GENAPI_POLL_DELAY: int = Field(3, env="GENAPI_POLL_DELAY")
     GENAPI_MAX_POLLS: int = Field(20, env="GENAPI_MAX_POLLS")
+    GENAPI_TIMEOUT: float = Field(60.0, env="GENAPI_TIMEOUT")
 
     ANKI_CONNECT_URL: str = Field(
         "http://localhost:8765", env="ANKI_CONNECT_URL"
