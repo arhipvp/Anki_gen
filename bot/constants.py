@@ -4,6 +4,7 @@ import anki_client
 
 from generator import init as generator_init
 from settings import settings
+from logging_config import setup_logging
 
 TOKEN = settings.TELEGRAM_BOT_TOKEN
 LANGS = settings.SUPPORTED_LANGUAGES
@@ -12,7 +13,7 @@ ADMIN_IDS = set(settings.ADMIN_IDS)
 
 PROMPT_MANAGER: PromptManager | None = None
 
-logging.basicConfig(level=logging.INFO)
+setup_logging()
 logger = logging.getLogger(__name__)
 
 MODEL_FIELDS = anki_client.get_model_fields()
