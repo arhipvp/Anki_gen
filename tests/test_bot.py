@@ -6,6 +6,7 @@ os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import bot
 from generator import RateLimitException, ParsingError
+from utils.text import sanitize_html
 
 
 def test_setup_logging_uses_settings(monkeypatch):
@@ -193,7 +194,7 @@ def test_sanitize_html_multiline_table():
         "<tr><td>Akkusativ</td><td>den Mann</td><td>die M\u00e4nner</td></tr>"
         "</table></div>"
     )
-    sanitized = bot._sanitize_html(html)
+    sanitized = sanitize_html(html)
     expected = (
         "Singular | Plural\n"
         "Nominativ: der Mann die Frau | die M\u00e4nner\n"
