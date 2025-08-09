@@ -4,6 +4,16 @@ import bot
 from generator import RateLimitException, ParsingError
 
 
+def test_setup_logging_uses_settings(monkeypatch):
+    import logging
+    import logging_config
+
+    monkeypatch.setattr(logging_config.settings, "LOG_LEVEL", "WARNING")
+    logging_config.setup_logging()
+
+    assert logging.getLogger().level == logging.WARNING
+
+
 class DummyMessage:
     def __init__(self):
         self.sent = []

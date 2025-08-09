@@ -1,10 +1,11 @@
-import logging
 import asyncio
 import argparse
 import subprocess
 import platform
 from pathlib import Path
 
+import logging
+from logging_config import setup_logging
 from bot import run_bot, init as bot_init
 from prompt_manager import PromptManager
 
@@ -60,21 +61,6 @@ except Exception:
             logger.info("Anki started.")
         except Exception as e:
             logger.error("Failed to start Anki: %s", e)
-
-
-def setup_logging(debug: bool = False) -> None:
-    """Configure root logging handlers."""
-    level_name = "DEBUG" if debug else str(getattr(settings, "LOG_LEVEL", "INFO")).upper()
-    logging.basicConfig(
-        level=level_name,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        handlers=[
-            logging.FileHandler("bot.log", encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
-    )
-
-
 logger = logging.getLogger(__name__)
 
 
@@ -91,7 +77,7 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
 
-    setup_logging(debug=args.debug)
+    setup_logging("DEBUG" if args.debug else None)
     start_anki_if_needed()
 
     import nest_asyncio
