@@ -1,36 +1,74 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
 
 @dataclass
 class Card:
     word: str
-    translation: str = ""
-    front_text: str = ""
-    back_text: str = ""
-    grammar_table: str = ""
-    image_prompt: str = ""
+    translation: str = field(default="")
+    front_text: str = field(default="")
+    back_text: str = field(default="")
+    grammar_table: str = field(default="")
+    image_prompt: str = field(default="")
 
-    def set_translation(self, txt: str) -> None:
-        self.translation = txt.strip()
+    def __post_init__(self) -> None:
+        """Validate and normalize initial field values."""
+        self.translation = self.translation
+        self.front_text = self.front_text
+        self.back_text = self.back_text
+        self.grammar_table = self.grammar_table
+        self.image_prompt = self.image_prompt
 
-    def set_front_text(self, txt: str) -> None:
+    # --- validators -------------------------------------------------
+    @staticmethod
+    def _clean(txt: str) -> str:
+        return txt.strip()
+
+    @staticmethod
+    def _validate_front_text(txt: str) -> str:
+        txt = txt.strip()
+        if not txt:
+            return txt
         if txt.count("**") != 2 or len(txt.split()) < 5:
             raise ValueError("Invalid FrontText")
-        self.front_text = txt.strip()
+        return txt
 
-    def set_back_text(self, txt: str) -> None:
+    @staticmethod
+    def _validate_back_text(txt: str) -> str:
+        txt = txt.strip()
+        if not txt:
+            return txt
         if "**" not in txt:
             raise ValueError("Invalid BackText")
-        self.back_text = txt.strip()
+        return txt
 
-    def set_grammar_table(self, txt: str) -> None:
+    @staticmethod
+    def _validate_grammar_table(txt: str) -> str:
         clean = txt.strip()
         if clean:
             allowed_prefixes = ("<table", "<ul", "<ol", "|", "-", "*")
             if not clean.lstrip().startswith(allowed_prefixes):
                 raise ValueError("Invalid GrammarTable")
-        self.grammar_table = clean
+        return clean
 
-    def set_image_prompt(self, txt: str) -> None:
+    @staticmethod
+    def _validate_image_prompt(txt: str) -> str:
+        txt = txt.strip()
+        if not txt:
+            return txt
         if len(txt.split()) > 12:
             raise ValueError("Invalid ImagePrompt")
-        self.image_prompt = txt.strip()
+        return txt
+
+    # --- attribute setting with validation -------------------------
+    def __setattr__(self, name, value):
+        if name == "translation":
+            value = self._clean(value)
+        elif name == "front_text":
+            value = self._validate_front_text(value)
+        elif name == "back_text":
+            value = self._validate_back_text(value)
+        elif name == "grammar_table":
+            value = self._validate_grammar_table(value)
+        elif name == "image_prompt":
+            value = self._validate_image_prompt(value)
+        super().__setattr__(name, value)

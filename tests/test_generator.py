@@ -67,7 +67,7 @@ def test_image_prompt_limit():
     card = Card(word="Computer")
     long_prompt = " ".join([f"w{i}" for i in range(13)])
     with pytest.raises(ValueError):
-        card.set_image_prompt(long_prompt)
+        Card(word="Computer", image_prompt=long_prompt)
 
 
 def test_build_card_ru_swaps_word_and_translation(monkeypatch):

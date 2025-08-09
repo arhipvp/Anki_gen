@@ -373,17 +373,14 @@ def generate_card(word: str, lang: str) -> Card:
     if "grammar_table" in collected:
         collected["grammar_table"] = _postprocess_grammar(collected["grammar_table"])
 
-    card = Card(word=collected.get("word", word))
-    if "translation" in collected:
-        card.set_translation(collected["translation"])
-    if "sentence" in collected:
-        card.set_front_text(collected["sentence"])
-    if "sentence_translation" in collected:
-        card.set_back_text(collected["sentence_translation"])
-    if "grammar_table" in collected:
-        card.set_grammar_table(collected["grammar_table"])
-    if "image_prompt" in collected:
-        card.set_image_prompt(collected["image_prompt"])
+    card = Card(
+        word=collected.get("word", word),
+        translation=collected.get("translation", ""),
+        front_text=collected.get("sentence", ""),
+        back_text=collected.get("sentence_translation", ""),
+        grammar_table=collected.get("grammar_table", ""),
+        image_prompt=collected.get("image_prompt", ""),
+    )
 
     return card
 

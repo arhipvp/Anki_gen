@@ -53,13 +53,13 @@ class Settings(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
 
-    @validator("ADMIN_IDS", pre=True)
+    @validator("ADMIN_IDS", pre=True, allow_reuse=True)
     def parse_admin_ids(cls, v):
         if isinstance(v, str):
             return [int(x.strip()) for x in v.split(",") if x.strip()]
         return v
 
-    @validator("SUPPORTED_LANGUAGES", pre=True)
+    @validator("SUPPORTED_LANGUAGES", pre=True, allow_reuse=True)
     def parse_langs(cls, v):
         if isinstance(v, str):
             return [x.strip() for x in v.split(",") if x.strip()]
