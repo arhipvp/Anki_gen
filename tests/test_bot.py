@@ -1,4 +1,8 @@
+import os
 import pytest
+
+os.environ.setdefault("OPENROUTER_API_KEY", "test")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import bot
 from generator import RateLimitException, ParsingError
@@ -178,6 +182,23 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
     await bot.send_card_message(msg, card, reply_markup=None)
     assert msg.sent
     assert "<div" not in msg.sent[0]
+
+
+def test_sanitize_html_multiline_table():
+    html = (
+        "<div><table>"
+        "<tr><th></th><th>Singular</th><th>Plural</th></tr>"
+        "<tr><td>Nominativ</td><td><b>der Mann</b><br><span>die Frau</span></td><td>die M\u00e4nner</td></tr>"
+        "<tr><td>Akkusativ</td><td>den Mann</td><td>die M\u00e4nner</td></tr>"
+        "</table></div>"
+    )
+    sanitized = bot._sanitize_html(html)
+    expected = (
+        "Singular | Plural\n"
+        "Nominativ: der Mann die Frau | die M\u00e4nner\n"
+        "Akkusativ: den Mann | die M\u00e4nner"
+    )
+    assert sanitized == expected
 
 
 def test_clean_caption():
