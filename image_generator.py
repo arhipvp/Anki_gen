@@ -78,6 +78,7 @@ GENAPI_NUM_IMAGES = _to_int("GENAPI_NUM_IMAGES", 1)
 GENAPI_STATUS_URL = _conf("GENAPI_STATUS_URL", "")
 GENAPI_POLL_DELAY = _to_float("GENAPI_POLL_DELAY", 1.0)
 GENAPI_MAX_POLLS = _to_int("GENAPI_MAX_POLLS", 60)
+GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
 
 DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
 DEFAULT_IMAGE_TEMPLATE = (
@@ -149,7 +150,9 @@ def generate_with_genapi(prompt: str) -> ImageResult:
 
     try:
         logger.debug("Requesting GenAPI: %s payload=%s", GENAPI_URL, json.dumps(payload, ensure_ascii=False))
-        resp = requests.post(GENAPI_URL, json=payload, headers=headers, timeout=30)
+        resp = requests.post(
+            GENAPI_URL, json=payload, headers=headers, timeout=GENAPI_TIMEOUT
+        )
         resp.raise_for_status()
         logger.debug("GenAPI response status: %s", resp.status_code)
         try:
@@ -165,7 +168,9 @@ def generate_with_genapi(prompt: str) -> ImageResult:
             result = None
             for _ in range(GENAPI_MAX_POLLS):
                 time.sleep(GENAPI_POLL_DELAY)
-                status = requests.get(f"{GENAPI_STATUS_URL}{req_id}", headers=headers, timeout=30)
+                status = requests.get(
+                    f"{GENAPI_STATUS_URL}{req_id}", headers=headers, timeout=GENAPI_TIMEOUT
+                )
                 status.raise_for_status()
                 result = status.json()
                 logger.debug("GenAPI poll result: %s", result)
@@ -205,7 +210,7 @@ def generate_with_genapi(prompt: str) -> ImageResult:
         logger.info("GenAPI image URL: %s", image_url)
 
         logger.debug("Downloading image from %s", image_url)
-        img_resp = requests.get(image_url, timeout=60)
+        img_resp = requests.get(image_url, timeout=GENAPI_TIMEOUT)
         img_resp.raise_for_status()
 
         ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
