@@ -2,41 +2,45 @@ import re
 from functools import wraps
 from telegram import Update, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
+from bs4 import BeautifulSoup
 
 import bot as bot_pkg
 
 
-def _table_to_text(html: str) -> str:
-    """Convert simple HTML table of German cases to plain text."""
-    if "<table" not in html.lower():
-        return html
-
-    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.I | re.S)
-    lines = []
-    header = None
-    for idx, row in enumerate(rows):
-        cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.I | re.S)
-        cleaned = [re.sub(r"<[^>]+>", "", c).strip() for c in cells]
-        if not cleaned:
-            continue
-        if idx == 0 and len(cleaned) >= 2:
-            header = " | ".join(cleaned[1:])
-        else:
-            if len(cleaned) >= 3:
-                case = cleaned[0]
-                rest = " | ".join(cleaned[1:])
-                lines.append(f"{case}: {rest}")
+def _table_to_text(soup: BeautifulSoup) -> None:
+    """Convert HTML tables to plain text using BeautifulSoup."""
+    for table in soup.find_all("table"):
+        lines = []
+        rows = table.find_all("tr")
+        header = None
+        for idx, row in enumerate(rows):
+            cells = [
+                cell.get_text(" ", strip=True)
+                for cell in row.find_all(["th", "td"])
+            ]
+            if not cells:
+                continue
+            if idx == 0 and len(cells) >= 2:
+                header = " | ".join(cells[1:])
             else:
-                lines.append(" | ".join(cleaned))
-    if header:
-        lines.insert(0, header)
-    return "\n".join(lines)
+                if len(cells) >= 3:
+                    case = cells[0]
+                    rest = " | ".join(cells[1:])
+                    lines.append(f"{case}: {rest}")
+                else:
+                    lines.append(" | ".join(cells))
+        if header:
+            lines.insert(0, header)
+        table.replace_with("\n".join(lines))
 
 
 def sanitize_html(text: str) -> str:
     """Convert tables to plain text and remove unsupported HTML tags."""
-    text = _table_to_text(text)
-    return re.sub(r"</?(?:div|table|tr|td|span)[^>]*>", "", text, flags=re.IGNORECASE)
+    soup = BeautifulSoup(text, "html.parser")
+    _table_to_text(soup)
+    for tag in soup.find_all(["div", "table", "tr", "td", "span"]):
+        tag.unwrap()
+    return soup.decode_contents()
 
 
 def md_to_html(text: str) -> str:
