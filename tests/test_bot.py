@@ -134,11 +134,12 @@ async def test_process_word_maps_fields(monkeypatch):
     from anki_gen.card import Card
 
     def fake_build_card(word):
-        c = Card(word=word)
-        c.set_translation("перевод")
-        c.set_front_text("one two three **word** four")
-        c.set_back_text("один два **перевод** три четыре")
-        return c
+        return Card(
+            word=word,
+            translation="перевод",
+            front_text="one two three **word** four",
+            back_text="один два **перевод** три четыре",
+        )
 
     fields = ["FrontText", "BackText", "Image", "GrammarTable"]
     monkeypatch.setattr(bot, "build_card", fake_build_card)

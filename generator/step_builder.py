@@ -64,7 +64,7 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
         status = "ok"
         try:
             data = safe_json(raw)
-            card.set_translation(data["translation"].strip())
+            card.translation = data["translation"].strip()
             metrics.log("translate_word", prompt, raw, duration, status)
             return
         except (ParsingError, KeyError) as exc:
@@ -89,7 +89,7 @@ def generate_sentence(card: Card) -> None:
     try:
         data = safe_json(raw)
         text = _ensure_bold(card.word, data["front_text"].strip())
-        card.set_front_text(text)
+        card.front_text = text
     except ParsingError as exc:
         status = f"error:{exc}"
         raise
@@ -106,7 +106,7 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
         if translation is None:
             raise ParsingError("Empty translation")
         text = _ensure_bold(card.translation or card.word, translation.strip())
-        card.set_back_text(text)
+        card.back_text = text
         raw = translation
     except Exception as exc:
         status = f"error:{exc}"
@@ -195,7 +195,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     status = "ok"
     try:
         data = safe_json(raw)
-        card.set_grammar_table(data.get("grammar_table", "").strip())
+        card.grammar_table = data.get("grammar_table", "").strip()
     except ParsingError as exc:
         status = f"error:{exc}"
         raise
@@ -217,7 +217,7 @@ def generate_image_prompt(card: Card) -> None:
     status = "ok"
     try:
         data = safe_json(raw)
-        card.set_image_prompt(data["image_prompt"].strip())
+        card.image_prompt = data["image_prompt"].strip()
     except ParsingError as exc:
         status = f"error:{exc}"
         raise
