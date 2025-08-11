@@ -46,7 +46,7 @@ class Card:
     def _validate_grammar_table(txt: str) -> str:
         clean = txt.strip()
         if clean:
-            allowed_prefixes = ("<table", "<ul", "<ol", "|", "-", "*")
+            allowed_prefixes = ("<div", "<table", "<ul", "<ol", "|", "-", "*")
             if not clean.lstrip().startswith(allowed_prefixes):
                 raise ValueError("Invalid GrammarTable")
         return clean
