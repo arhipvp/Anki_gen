@@ -281,3 +281,11 @@ def test_build_card_keyboard():
     markup = bot.build_card_keyboard(False)
     assert isinstance(markup, InlineKeyboardMarkup)
     assert len(markup.inline_keyboard) == 3
+
+
+def test_build_prompt_keyboard():
+    from telegram import InlineKeyboardMarkup
+
+    markup = bot.build_prompt_keyboard()
+    assert isinstance(markup, InlineKeyboardMarkup)
+    assert len(markup.inline_keyboard) == 3
