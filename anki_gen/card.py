@@ -35,10 +35,11 @@ class Card:
     @staticmethod
     def _validate_back_text(txt: str) -> str:
         txt = txt.strip()
-        if not txt:
-            return txt
-        if "**" not in txt:
-            raise ValueError("Invalid BackText")
+        # Back text may legitimately omit the highlighted word when
+        # the translation uses a synonym. Previously we required the
+        # presence of ``**`` which caused card generation to fail if
+        # the translator did not include the expected word. Now we
+        # simply return the cleaned text and allow such sentences.
         return txt
 
     @staticmethod
