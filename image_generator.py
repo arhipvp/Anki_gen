@@ -19,7 +19,6 @@ from generator.llm import (
     RateLimitException,
     _chat_completion_with_retries,
     REQUEST_TIMEOUT,
-    translate_text,
 )
 
 # --- настройка логгера ---
@@ -81,10 +80,12 @@ GENAPI_POLL_DELAY = _to_float("GENAPI_POLL_DELAY", 1.0)
 GENAPI_MAX_POLLS = _to_int("GENAPI_MAX_POLLS", 60)
 GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
 
-DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
+DEFAULT_IMAGE_SYSTEM = (
+    "Ты генерируешь короткие промты для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий)."
+)
 DEFAULT_IMAGE_TEMPLATE = (
-    "Generate a short English prompt describing the word '{word}'. "
-    "Mention the subject, style or context. Return one line only."
+    "Сформулируй короткий промт для генерации изображения по слову '{word}'. "
+    "Укажи предмет, стиль или контекст. Ответь одной строкой на языке этого слова."
 )
 IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
 IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
@@ -103,22 +104,11 @@ def _sanitize(word: str) -> str:
     return sanitized[:100]
 
 
-def _detect_language(text: str) -> str:
-    return "ru" if re.search(r"[А-Яа-я]", text) else "de"
-
-
 def generate_image_prompt(word: str) -> Optional[str]:
-    """Return an English image prompt for ``word`` using the LLM."""
+    """Сгенерировать промт для изображения на языке исходного слова."""
     if not word:
         logger.error("Empty word for prompt generation")
         return None
-    src_lang = _detect_language(word)
-    try:
-        translated = translate_text(word, src_lang, "en")
-        if translated:
-            word = re.sub(r"\*\*", "", translated).strip()
-    except Exception as exc:
-        logger.warning("Failed to translate word '%s' to English: %s", word, exc)
     user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip())
     messages = [
         {"role": "system", "content": IMAGE_PROMPT_SYSTEM},

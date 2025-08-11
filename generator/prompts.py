@@ -10,12 +10,14 @@ logger = logging.getLogger(__name__)
 PROMPT_MANAGER: PromptManager | None = None
 
 # Defaults for image and translation helpers
-DEFAULT_IMAGE_SYSTEM = "You generate short English prompts for AI image generation."
+DEFAULT_IMAGE_SYSTEM = (
+    "Ты генерируешь короткие промты для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий)."
+)
 DEFAULT_IMAGE_TEMPLATE = (
-    "Generate a short English prompt describing the word '{word}'. Mention the subject, style or context. Return one line only."
+    "Сформулируй короткий промт для генерации изображения по слову '{word}'. Укажи предмет, стиль или контекст. Ответь одной строкой на языке этого слова."
 )
 DEFAULT_TRANSLATION_SYSTEM = (
-    "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
+    "Ты переводчик с {source_lang} на {target_lang}. Ответь только переводом."
 )
 
 

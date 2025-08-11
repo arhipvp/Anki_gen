@@ -211,19 +211,19 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
 
 
 def generate_image_prompt(card: Card) -> None:
-    """Короткий англ. промпт для генерации изображения; JSON с 'image_prompt'."""
+    """Короткий промт на языке слова; JSON с 'image_prompt'."""
     word = card.word
-    try:
-        translated = llm.translate_text(word, detect_language(word), "en")
-        if translated:
-            word = re.sub(r"\*\*", "", translated).strip()
-    except Exception as exc:
-        logger.warning("Failed to translate word '%s' to English: %s", word, exc)
-
-    prompt = (
-        f"Write an English image prompt (≤12 words) for the word '{word}'. "
-        'Return JSON {"image_prompt": "<prompt>"}'
-    )
+    lang = detect_language(word)
+    if lang == "ru":
+        prompt = (
+            "Составь короткий промт для генерации изображения по слову '{w}' (не более 12 слов). "
+            'Верни JSON {{"image_prompt": "<промт>"}}'
+        ).format(w=word)
+    else:
+        prompt = (
+            "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort '{w}' (höchstens 12 Wörter). "
+            'Gib JSON {{"image_prompt": "<Prompt>"}} zurück'
+        ).format(w=word)
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
     raw = llm.ask(prompt)
