@@ -160,7 +160,7 @@ logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 TRUNCATE = 2000
 TRUNCATE_RESPONSE = 1500
 SYSTEM_JSON_ONLY = (
-    "You are an assistant that answers only with raw JSON. No markdown or text outside of JSON."
+    "Ты ассистент, который отвечает только сырым JSON. Никакого markdown или текста вне JSON."
 )
 
 JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
@@ -386,9 +386,10 @@ def generate_card(word: str, lang: str) -> Card:
 
 
 def translate_text(text: str, source_lang: str, target_lang: str) -> Optional[str]:
-    lang_names_en = {"ru": "Russian", "de": "German"}
-    source_lang_name = lang_names_en.get(source_lang, source_lang)
-    target_lang_name = lang_names_en.get(target_lang, target_lang)
+    names_from = {"ru": "русского", "de": "немецкого", "en": "английского"}
+    names_to = {"ru": "русский", "de": "немецкий", "en": "английский"}
+    source_lang_name = names_from.get(source_lang, source_lang)
+    target_lang_name = names_to.get(target_lang, target_lang)
     system_prompt = prompts._translation_system().format(
         source_lang=source_lang_name, target_lang=target_lang_name
     )
@@ -452,14 +453,7 @@ def generate_image_prompt(word: str, lang: str) -> str:
     if not word:
         return word
 
-    try:
-        translated = translate_text(word, lang, "en")
-        if translated:
-            word = re.sub(r"\*\*", "", translated).strip()
-    except Exception as exc:
-        logger.warning("Failed to translate word '%s' to English: %s", word, exc)
-
-    user_prompt = prompts._image_template().format(word=word.strip(), lang=lang)
+    user_prompt = prompts._image_template().format(word=word.strip())
     system_prompt = prompts._image_system()
     messages = [
         {"role": "system", "content": system_prompt},
