@@ -118,6 +118,7 @@ def test_generate_sentence_de(monkeypatch):
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
     generator.generate_sentence(card)
     assert "Erstelle einen deutschen Satz" in seen["prompt"]
+    assert "**" in seen["prompt"]
     assert "**Hund**" in card.front_text
 
 
@@ -132,4 +133,5 @@ def test_generate_sentence_ru(monkeypatch):
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
     generator.generate_sentence(card)
     assert "Составь русское предложение" in seen["prompt"]
+    assert "**" in seen["prompt"]
     assert "**собака**" in card.front_text
