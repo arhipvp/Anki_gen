@@ -65,9 +65,15 @@ def test_translate_word_missing_field(monkeypatch):
 
 def test_image_prompt_limit():
     card = Card(word="Computer")
-    long_prompt = " ".join([f"w{i}" for i in range(13)])
+    long_prompt = " ".join([f"w{i}" for i in range(31)])
     with pytest.raises(ValueError):
         Card(word="Computer", image_prompt=long_prompt)
+
+
+def test_image_prompt_limit_allows_30_words():
+    prompt = " ".join([f"w{i}" for i in range(30)])
+    card = Card(word="Computer", image_prompt=prompt)
+    assert card.image_prompt == prompt
 
 
 def test_build_card_ru_swaps_word_and_translation(monkeypatch):
