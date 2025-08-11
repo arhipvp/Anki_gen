@@ -550,7 +550,7 @@ async def handle_card_action(
 
     elif action == "prompt":
         context.user_data["awaiting_image_prompt"] = True
-        await _edit_message(query, "Опиши картинку одним предложением")
+        await _edit_message(query, "Опиши картинку текстом (можно несколькими предложениями)")
 
     elif action == "noimg" and card:
         img_field = next(

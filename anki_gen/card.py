@@ -56,7 +56,9 @@ class Card:
         txt = txt.strip()
         if not txt:
             return txt
-        if len(txt.split()) > 12:
+        # Allow longer descriptions so the user can provide more than
+        # one sentence when describing an image.
+        if len(txt.split()) > 30:
             raise ValueError("Invalid ImagePrompt")
         return txt
 
