@@ -27,6 +27,7 @@ async def send_card_message(
     reply_markup: InlineKeyboardMarkup,
     image_path: str | None = None,
     error: str | None = None,
+    note: str | None = None,
 ) -> None:
     """Send the generated card to the user with an optional image."""
     img_field = next(
@@ -44,6 +45,8 @@ async def send_card_message(
     message = "\n".join(lines)
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
+    if note:
+        message = message + "\n\n" + note
     message = _sanitize_html(message)
 
     # caption with only front and back fields
@@ -230,6 +233,22 @@ def build_card_keyboard(img_error: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(keyboard)
 
 
+def build_prompt_keyboard() -> InlineKeyboardMarkup:
+    """Создать клавиатуру выбора способа генерации изображения."""
+    keyboard = [
+        [
+            InlineKeyboardButton("\U0001f5bc\ufe0f Готовый промт", callback_data="img_auto"),
+            InlineKeyboardButton("\U0001f4dd Свой промт", callback_data="prompt"),
+        ],
+        [
+            InlineKeyboardButton("\u267b\ufe0f Перегенерировать", callback_data="regen"),
+            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
+        ],
+        [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
+    ]
+    return InlineKeyboardMarkup(keyboard)
+
+
 async def process_word(
     word: str,
     update: Update,
@@ -272,9 +291,22 @@ async def process_word(
         )
         return
 
-    card = attach_image(card, word, lang, image_path)
-    img_error = card.pop("_img_error", None)
-    img_path_used = card.pop("_img_path", None)
+    img_error = None
+    img_path_used = None
+    prepared_prompt: str | None = None
+
+    if image_path:
+        card = attach_image(card, word, lang, image_path)
+        img_error = card.pop("_img_error", None)
+        img_path_used = card.pop("_img_path", None)
+    elif ENABLE_IMAGES:
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+            None,
+        )
+        if img_field:
+            prepared_prompt = card.get(img_field, "")
+            card.pop(img_field, None)
 
     if img_error:
         context.user_data["img_error"] = img_error
@@ -288,7 +320,7 @@ async def process_word(
     if not card:
         logger.warning("Invalid card structure: %s", card)
         await update.message.reply_text(
-            "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт."
+            "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт.",
         )
         return
 
@@ -308,22 +340,38 @@ async def process_word(
                 continue
             logger.warning("Field '%s' missing in card: %s", field, card)
             await update.message.reply_text(
-                "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт."
+                "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт.",
             )
             return
 
     context.user_data["generated_card"] = card
     context.user_data["word"] = word
     context.user_data["lang"] = lang
+    if prepared_prompt:
+        context.user_data["prepared_img_prompt"] = prepared_prompt
+    else:
+        context.user_data.pop("prepared_img_prompt", None)
 
-    reply_markup = build_card_keyboard(bool(img_error))
-    await send_card_message(
-        update.message,
-        card,
-        reply_markup,
-        img_path_used,
-        img_error,
-    )
+    if image_path or not ENABLE_IMAGES:
+        reply_markup = build_card_keyboard(bool(img_error))
+        await send_card_message(
+            update.message,
+            card,
+            reply_markup,
+            img_path_used,
+            img_error,
+        )
+    else:
+        reply_markup = build_prompt_keyboard()
+        await send_card_message(
+            update.message,
+            card,
+            reply_markup,
+            None,
+            None,
+            "Желаете использовать свой промт для изображения?",
+        )
+        return
 
 
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -542,6 +590,47 @@ async def handle_card_action(
         await send_card_message(
             query.message,
             new_card,
+            reply_markup,
+            context.user_data.get("image_path"),
+            context.user_data.get("img_error"),
+        )
+        await query.delete_message()
+
+    elif action == "img_auto" and card:
+        word = context.user_data.get("word")
+        lang = context.user_data.get("lang", LANGS[0])
+        prompt = context.user_data.get("prepared_img_prompt")
+        if not prompt:
+            prompt = bot_pkg.generate_image_prompt(word, lang)
+        img_result = generate_image(prompt)
+        img_path = img_result.path
+        if img_path:
+            img_field = next(
+                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+                None,
+            )
+            if img_field:
+                card[img_field] = img_path
+            else:
+                if os.path.isfile(img_path):
+                    store_media_file(img_path)
+                    img_tag = f'<img src="{os.path.basename(img_path)}" />'
+                else:
+                    img_tag = f'<img src="{img_path}" />'
+                back_field = next(
+                    (f for f in MODEL_FIELDS if f.lower().startswith("back")),
+                    MODEL_FIELDS[-1],
+                )
+                card[back_field] = card.get(back_field, "") + "\n" + img_tag
+            context.user_data["image_path"] = img_path
+            context.user_data.pop("img_error", None)
+        else:
+            context.user_data["img_error"] = img_result.error
+        context.user_data.pop("prepared_img_prompt", None)
+        reply_markup = build_card_keyboard(bool(img_result.error))
+        await send_card_message(
+            query.message,
+            card,
             reply_markup,
             context.user_data.get("image_path"),
             context.user_data.get("img_error"),

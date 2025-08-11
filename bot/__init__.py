@@ -57,6 +57,7 @@ from .handlers import (
     build_card_for_word,
     attach_image,
     build_card_keyboard,
+    build_prompt_keyboard,
 )
 
 from .app import run_bot, main
@@ -71,6 +72,7 @@ __all__ = [
     "build_card_for_word",
     "attach_image",
     "build_card_keyboard",
+    "build_prompt_keyboard",
     "handle_word",
     "generate_card",
     "generate_translation_card",
