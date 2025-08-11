@@ -103,3 +103,31 @@ def test_generate_grammar_handles_dict(monkeypatch):
     generator.generate_grammar(card, {"pos": "verb"})
     assert "<ul>" in card.grammar_table
     assert "Infinitiv" in card.grammar_table
+
+
+def test_generate_sentence_de(monkeypatch):
+    card = Card(word="Hund")
+    seen = {}
+
+    def fake_ask(prompt):
+        seen["prompt"] = prompt
+        return '{"front_text": "**Hund** läuft sehr schnell im großen Park"}'
+
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    generator.generate_sentence(card)
+    assert "Erstelle einen deutschen Satz" in seen["prompt"]
+    assert "**Hund**" in card.front_text
+
+
+def test_generate_sentence_ru(monkeypatch):
+    card = Card(word="собака")
+    seen = {}
+
+    def fake_ask(prompt):
+        seen["prompt"] = prompt
+        return '{"front_text": "Эта **собака** быстро бежит по парку"}'
+
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    generator.generate_sentence(card)
+    assert "Составь русское предложение" in seen["prompt"]
+    assert "**собака**" in card.front_text
