@@ -134,12 +134,12 @@ def generate_sentence(card: Card) -> None:
     if tmpl is None:
         if lang == "ru":
             tmpl = (
-                "Составь русское предложение со словом \"{word}\" (не менее пяти слов). "
+                "Составь русское предложение со словом \"{word}\" (не менее пяти слов) и выдели это слово **жирным**. "
                 'Верни JSON {"front_text": "<предложение>"}'
             )
         else:
             tmpl = (
-                "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter). "
+                "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter) und markiere dieses Wort mit **. "
                 'Gib JSON {"front_text": "<Satz>"} zurück'
             )
     prompt = tmpl.replace("{word}", card.word)

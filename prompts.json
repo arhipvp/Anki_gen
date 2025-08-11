@@ -7,7 +7,7 @@
     "prompt_rich_card": "Составь немецкое предложение со словом \"{word}\" и переведи его на русский. Укажи часть речи. Если это существительное — верни таблицу артиклей, если глагол — три формы. Также предложи короткое описание для генерации картинки и помести его в ключ image_prompt. Верни JSON без ``` c ключами: word, translation, sentence, sentence_translation, grammar_table, image_prompt.",
     "translate_word": "Übersetze das Wort \"{word}\" ins Russische. Gib JSON {\"translation\": \"<übersetzung>\"} zurück",
     "normalize_word": "Gib die Grundform des deutschen Wortes \"{word}\" an. Gib JSON {\"lemma\": \"<grundform>\"} zurück",
-    "generate_sentence": "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter). Gib JSON {\"front_text\": \"<Satz>\"} zurück",
+    "generate_sentence": "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter) und markiere dieses Wort mit **. Gib JSON {\"front_text\": \"<Satz>\"} zurück",
     "generate_image_prompt": "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 12 Wörter). Gib JSON {\"image_prompt\": \"<Prompt>\"} zurück",
     "system_prompt": "Ты помогаешь создавать карточки ANKI. Ответь только плоским JSON без пояснений и без ``` со следующими ключами: {fields}."
   },
@@ -19,7 +19,7 @@
     "prompt_rich_card": "Составь русское предложение со словом \"{word}\" и переведи его на немецкий. Укажи часть речи. Если это существительное — верни таблицу артиклей, если глагол — три формы. Также предложи короткое описание для генерации картинки и помести его в ключ image_prompt. Верни JSON без ``` c ключами: word, translation, sentence, sentence_translation, grammar_table, image_prompt.",
     "translate_word": "Переведи слово \"{word}\" на немецкий. Верни JSON {\"translation\": \"<перевод>\"}",
     "normalize_word": "Укажи начальную форму русского слова \"{word}\". Верни JSON {\"lemma\": \"<lemma>\"}",
-    "generate_sentence": "Составь русское предложение со словом \"{word}\" (не менее пяти слов). Верни JSON {\"front_text\": \"<предложение>\"}",
+    "generate_sentence": "Составь русское предложение со словом \"{word}\" (не менее пяти слов) и выдели это слово **жирным**. Верни JSON {\"front_text\": \"<предложение>\"}",
     "generate_image_prompt": "Составь короткий промт для генерации изображения по слову \"{word}\" (не более 12 слов). Верни JSON {\"image_prompt\": \"<промт>\"}",
     "system_prompt": "Ты помогаешь создавать карточки ANKI. Ответь только плоским JSON без пояснений и без ``` со следующими ключами: {fields}."
   },
