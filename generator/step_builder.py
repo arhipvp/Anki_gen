@@ -4,7 +4,7 @@ import re
 import time
 
 from . import llm, metrics
-from .prompts import get_prompt
+from .prompts import get_prompt, get_system_prompt
 
 # use internal helper to guarantee bold highlighting
 from .llm import _ensure_bold, GROUP_PROMPTS
@@ -52,7 +52,7 @@ def detect_language(text: str) -> str:
 def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
     tmpl = get_prompt(src_lang, "translate_word")
-    system_prompt = get_prompt(src_lang, "system_prompt") or ""
+    system_prompt = get_system_prompt(src_lang, ["translation"]) or ""
     if tmpl:
         base_prompt = tmpl.replace("{word}", card.word)
     else:
@@ -100,7 +100,7 @@ def generate_sentence(card: Card) -> None:
                 'Gib JSON {"front_text": "<Satz>"} zurück'
             )
     prompt = tmpl.replace("{word}", card.word)
-    system_prompt = get_prompt(lang, "system_prompt") or ""
+    system_prompt = get_system_prompt(lang, ["front_text"]) or ""
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
@@ -153,7 +153,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         )
     prompt = tmpl.replace("{word}", card.word)
     lang = pos_meta.get("lang") if pos_meta else detect_language(card.word)
-    system_prompt = get_prompt(lang, "system_prompt") or ""
+    system_prompt = get_system_prompt(lang, ["grammar_table"]) or ""
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
@@ -198,7 +198,7 @@ def generate_image_prompt(card: Card) -> None:
                 'Gib JSON {"image_prompt": "<Prompt>"} zurück'
             )
     prompt = tmpl.replace("{word}", word)
-    system_prompt = get_prompt(lang, "system_prompt") or ""
+    system_prompt = get_system_prompt(lang, ["image_prompt"]) or ""
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},

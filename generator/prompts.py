@@ -38,6 +38,17 @@ LLM_FIELDS = [
 LLM_FIELDS_CSV = ", ".join(LLM_FIELDS)
 
 
+def get_system_prompt(lang: str, fields: List[str] | None = None) -> Optional[str]:
+    """Return system prompt formatted with a custom list of fields."""
+    if PROMPT_MANAGER is None:
+        return None
+    value = PROMPT_MANAGER.get(lang, "system_prompt")
+    if value and "{fields}" in value:
+        field_list = ", ".join(fields) if fields else LLM_FIELDS_CSV
+        value = value.format(fields=field_list)
+    return value
+
+
 def _get_prompt(lang: str, key: str) -> Optional[str]:
     """Access prompt by language/key with field substitution."""
     if PROMPT_MANAGER is None:
