@@ -16,10 +16,10 @@
     "system_prompt": "Ты помогаешь создавать карточки ANKI. Отвечай строго в JSON со следующими ключами: {fields}."
   },
   "image": {
-    "prompt_template": "Generate a short English prompt describing the word \"{word}\". Mention the subject, style or context. Return one line only.",
-    "system_prompt": "You generate short English prompts for AI image generation."
+    "prompt_template": "Сформулируй короткий промт для генерации изображения по слову \"{word}\". Укажи предмет, стиль или контекст. Ответь одной строкой на языке этого слова.",
+    "system_prompt": "Ты генерируешь короткие промты для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий)."
   },
   "translation": {
-    "system_prompt": "You are a translator from {source_lang} to {target_lang}. Respond only with the translated text."
+    "system_prompt": "Ты переводчик с {source_lang} на {target_lang}. Ответь только переводом."
   }
 }
