@@ -195,7 +195,14 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     status = "ok"
     try:
         data = safe_json(raw)
-        card.grammar_table = data.get("grammar_table", "").strip()
+        table = data.get("grammar_table", "")
+        if isinstance(table, dict):
+            table = "<ul>" + "".join(
+                f"<li>{k}: {v}</li>" for k, v in table.items()
+            ) + "</ul>"
+        elif isinstance(table, list):
+            table = "<ul>" + "".join(f"<li>{item}</li>" for item in table) + "</ul>"
+        card.grammar_table = str(table).strip()
     except ParsingError as exc:
         status = f"error:{exc}"
         raise

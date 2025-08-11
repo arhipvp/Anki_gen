@@ -86,3 +86,14 @@ def test_build_card_ru_swaps_word_and_translation(monkeypatch):
 
     assert card.word == "Apfel"
     assert card.translation == "яблоко"
+
+
+def test_generate_grammar_handles_dict(monkeypatch):
+    card = Card(word="platzen")
+    response = (
+        '{"grammar_table": {"Infinitiv": "platzen", "Präteritum": "platzte"}}'
+    )
+    monkeypatch.setattr(generator.llm, "ask", lambda p: response)
+    generator.generate_grammar(card, {"pos": "verb"})
+    assert "<ul>" in card.grammar_table
+    assert "Infinitiv" in card.grammar_table
