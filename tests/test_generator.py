@@ -34,7 +34,7 @@ def test_build_card(monkeypatch):
         '{"image_prompt": "computer on desk"}',
     ]
 
-    def fake_ask(prompt):
+    def fake_ask(messages):
         return responses.pop(0)
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
@@ -50,14 +50,14 @@ def test_build_card(monkeypatch):
 
 
 def test_build_card_bad_json(monkeypatch):
-    monkeypatch.setattr(generator.llm, "ask", lambda p: "{")
+    monkeypatch.setattr(generator.llm, "ask", lambda m: "{")
     monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
     with pytest.raises(generator.ParsingError):
         generator.build_card("Computer")
 
 
 def test_translate_word_missing_field(monkeypatch):
-    monkeypatch.setattr(generator.llm, "ask", lambda p: '{"foo": "bar"}')
+    monkeypatch.setattr(generator.llm, "ask", lambda m: '{"foo": "bar"}')
     card = Card(word="Computer")
     with pytest.raises(generator.ParsingError):
         generator.translate_word(card, "de", "ru")
@@ -84,7 +84,7 @@ def test_build_card_ru_swaps_word_and_translation(monkeypatch):
         '{"image_prompt": "apple"}',
     ]
 
-    monkeypatch.setattr(generator.llm, "ask", lambda p: responses.pop(0))
+    monkeypatch.setattr(generator.llm, "ask", lambda m: responses.pop(0))
     monkeypatch.setattr(generator.llm, "translate_text", lambda t, s, tg: "Перевод **Apfel**")
     monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
 
@@ -99,7 +99,7 @@ def test_generate_grammar_handles_dict(monkeypatch):
     response = (
         '{"grammar_table": {"Infinitiv": "platzen", "Präteritum": "platzte"}}'
     )
-    monkeypatch.setattr(generator.llm, "ask", lambda p: response)
+    monkeypatch.setattr(generator.llm, "ask", lambda m: response)
     generator.generate_grammar(card, {"pos": "verb"})
     assert "<ul>" in card.grammar_table
     assert "Infinitiv" in card.grammar_table
@@ -109,8 +109,8 @@ def test_generate_sentence_de(monkeypatch):
     card = Card(word="Hund")
     seen = {}
 
-    def fake_ask(prompt):
-        seen["prompt"] = prompt
+    def fake_ask(messages):
+        seen["prompt"] = messages[1]["content"]
         return '{"front_text": "**Hund** läuft sehr schnell im großen Park"}'
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
@@ -123,8 +123,8 @@ def test_generate_sentence_ru(monkeypatch):
     card = Card(word="собака")
     seen = {}
 
-    def fake_ask(prompt):
-        seen["prompt"] = prompt
+    def fake_ask(messages):
+        seen["prompt"] = messages[1]["content"]
         return '{"front_text": "Эта **собака** быстро бежит по парку"}'
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)

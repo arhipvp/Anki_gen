@@ -166,11 +166,11 @@ SYSTEM_JSON_ONLY = (
 JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
 
 
-def ask(prompt: str) -> str:
-    """Send ``prompt`` to the LLM and return raw text response."""
-    logger.debug("LLM prompt: %s", prompt[:200])
-    notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{prompt[:TRUNCATE]}")
-    messages = [{"role": "user", "content": prompt}]
+def ask(messages: List[Dict[str, str]]) -> str:
+    """Отправить список ``messages`` в LLM и вернуть необработанный ответ."""
+    dump = json.dumps(messages, ensure_ascii=False)
+    logger.debug("LLM messages: %s", dump[:200])
+    notify_admins("\u27A1\uFE0F \u041Eтправка в LLM", f"{MODEL_NAME}:\n{dump[:TRUNCATE]}")
     try:
         response = _chat_completion_with_retries(
             model=MODEL_NAME,

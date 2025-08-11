@@ -52,8 +52,9 @@ def detect_language(text: str) -> str:
 def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
     tmpl = get_prompt(src_lang, "translate_word")
+    system_prompt = get_prompt(src_lang, "system_prompt") or ""
     if tmpl:
-        base_prompt = tmpl.format(word=card.word)
+        base_prompt = tmpl.replace("{word}", card.word)
     else:
         base_prompt = (
             f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
@@ -61,20 +62,24 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
         )
     for attempt in range(retries + 1):
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ]
         logger.debug("LLM prompt: %s", prompt[:200])
         start = time.perf_counter()
-        raw = llm.ask(prompt)
+        raw = llm.ask(messages)
         duration = time.perf_counter() - start
         logger.debug("RAW LLM response: %r", raw)
         status = "ok"
         try:
             data = safe_json(raw)
             card.translation = data["translation"].strip()
-            metrics.log("translate_word", prompt, raw, duration, status)
+            metrics.log("translate_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             return
         except (ParsingError, KeyError) as exc:
             status = f"error:{exc}"
-            metrics.log("translate_word", prompt, raw, duration, status)
+            metrics.log("translate_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
     raise ParsingError("Exceeded retries while translating word")
 
@@ -94,10 +99,15 @@ def generate_sentence(card: Card) -> None:
                 "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter). "
                 'Gib JSON {"front_text": "<Satz>"} zurück'
             )
-    prompt = tmpl.format(word=card.word)
+    prompt = tmpl.replace("{word}", card.word)
+    system_prompt = get_prompt(lang, "system_prompt") or ""
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": prompt},
+    ]
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = llm.ask(messages)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -109,7 +119,7 @@ def generate_sentence(card: Card) -> None:
         status = f"error:{exc}"
         raise
     finally:
-        metrics.log("generate_sentence", prompt, raw, duration, status)
+        metrics.log("generate_sentence", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
 
 def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
@@ -141,10 +151,16 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         tmpl = GROUP_PROMPTS.get("grammar_default") or (
             "Provide grammar info for '{word}'. Return JSON {\"grammar_table\": \"...\"}"
         )
-    prompt = tmpl.format(word=card.word)
+    prompt = tmpl.replace("{word}", card.word)
+    lang = pos_meta.get("lang") if pos_meta else detect_language(card.word)
+    system_prompt = get_prompt(lang, "system_prompt") or ""
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": prompt},
+    ]
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = llm.ask(messages)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -162,7 +178,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         status = f"error:{exc}"
         raise
     finally:
-        metrics.log("generate_grammar", prompt, raw, duration, status)
+        metrics.log("generate_grammar", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
 
 def generate_image_prompt(card: Card) -> None:
@@ -181,10 +197,15 @@ def generate_image_prompt(card: Card) -> None:
                 "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 12 Wörter). "
                 'Gib JSON {"image_prompt": "<Prompt>"} zurück'
             )
-    prompt = tmpl.format(word=word)
+    prompt = tmpl.replace("{word}", word)
+    system_prompt = get_prompt(lang, "system_prompt") or ""
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": prompt},
+    ]
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
-    raw = llm.ask(prompt)
+    raw = llm.ask(messages)
     duration = time.perf_counter() - start
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
@@ -195,7 +216,7 @@ def generate_image_prompt(card: Card) -> None:
         status = f"error:{exc}"
         raise
     finally:
-        metrics.log("generate_image_prompt", prompt, raw, duration, status)
+        metrics.log("generate_image_prompt", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
 
 # ───────────────────────── сборщик карточки ─────────────────────── #
