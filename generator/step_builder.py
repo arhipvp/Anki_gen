@@ -50,10 +50,21 @@ def detect_language(text: str) -> str:
 
 def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
-    base_prompt = (
-        f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
-        'Return JSON {"translation": "<translation>"}'
-    )
+    if src_lang == "de" and tgt_lang == "ru":
+        base_prompt = (
+            f"Übersetze das Wort '{card.word}' ins Russische. "
+            'Gib JSON {"translation": "<übersetzung>"} zurück'
+        )
+    elif src_lang == "ru" and tgt_lang == "de":
+        base_prompt = (
+            f"Переведи слово '{card.word}' на немецкий. "
+            'Верни JSON {"translation": "<перевод>"}'
+        )
+    else:
+        base_prompt = (
+            f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
+            'Return JSON {"translation": "<translation>"}'
+        )
     for attempt in range(retries + 1):
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
         logger.debug("LLM prompt: %s", prompt[:200])
@@ -76,10 +87,17 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
 
 def generate_sentence(card: Card) -> None:
     """Пример предложения; ожидаем JSON с 'front_text'."""
-    prompt = (
-        f"Create a sentence with the word '{card.word}' that contains at least five words. "
-        'Return JSON {"front_text": "<sentence>"}'
-    )
+    lang = detect_language(card.word)
+    if lang == "ru":
+        prompt = (
+            f"Составь русское предложение со словом '{card.word}' (не менее пяти слов). "
+            'Верни JSON {"front_text": "<предложение>"}'
+        )
+    else:
+        prompt = (
+            f"Erstelle einen deutschen Satz mit dem Wort '{card.word}' (mindestens fünf Wörter). "
+            'Gib JSON {"front_text": "<Satz>"} zurück'
+        )
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
     raw = llm.ask(prompt)
