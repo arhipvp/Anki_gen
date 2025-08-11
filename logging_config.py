@@ -14,3 +14,8 @@ def setup_logging(level: str | None = None) -> None:
         ],
         force=True,
     )
+
+    # Reduce verbosity of third-party libraries
+    logging.getLogger("telegram").setLevel(logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.INFO)
+    logging.getLogger("httpcore").setLevel(logging.INFO)
