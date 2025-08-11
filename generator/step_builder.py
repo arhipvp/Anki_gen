@@ -47,6 +47,49 @@ def detect_language(text: str) -> str:
     return "ru" if re.search(r"[А-Яа-я]", text) else "de"
 
 
+# ─────────────────────── нормализация слова ─────────────────────── #
+
+def normalize_word(card: Card, lang: str, retries: int = 2) -> None:
+    """Приводим слово к начальной форме; ожидаем JSON с ключом 'lemma'."""
+    tmpl = get_prompt(lang, "normalize_word")
+    system_prompt = get_system_prompt(lang, ["lemma"]) or ""
+    if tmpl:
+        base_prompt = tmpl.replace("{word}", card.word)
+    else:
+        if lang == "ru":
+            base_prompt = (
+                f"Укажи начальную форму русского слова '{card.word}'. "
+                'Верни JSON {"lemma": "<lemma>"}'
+            )
+        else:
+            base_prompt = (
+                f"Nenne die Grundform des deutschen Wortes '{card.word}'. "
+                'Gib JSON {"lemma": "<grundform>"} zurück'
+            )
+    for attempt in range(retries + 1):
+        prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ]
+        logger.debug("LLM prompt: %s", prompt[:200])
+        start = time.perf_counter()
+        raw = llm.ask(messages)
+        duration = time.perf_counter() - start
+        logger.debug("RAW LLM response: %r", raw)
+        status = "ok"
+        try:
+            data = safe_json(raw)
+            card.word = data["lemma"].strip()
+            metrics.log("normalize_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
+            return
+        except (ParsingError, KeyError) as exc:
+            status = f"error:{exc}"
+            metrics.log("normalize_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
+            logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
+    raise ParsingError("Exceeded retries while normalizing word")
+
+
 # ───────────────────────── генераторы шагов ─────────────────────── #
 
 def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
@@ -228,6 +271,7 @@ def build_card(word: str) -> Card:
 
     # определяем направление перевода
     src_lang = detect_language(word)          # 'ru' или 'de'
+    normalize_word(card, src_lang)
     tgt_lang = "de" if src_lang == "ru" else "ru"
 
     # часть речи понадобится для грамматической таблицы

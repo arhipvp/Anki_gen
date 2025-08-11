@@ -28,6 +28,7 @@ def test_detect_prompt_key_rich_card():
 
 def test_build_card(monkeypatch):
     responses = [
+        '{"lemma": "Computer"}',
         '{"translation": "компьютер"}',
         '{"front_text": "**Computer** ist sehr gut Beispiel"}',
         '{"grammar_table": "<table>gramm</table>"}',
@@ -78,6 +79,7 @@ def test_image_prompt_limit_allows_30_words():
 
 def test_build_card_ru_swaps_word_and_translation(monkeypatch):
     responses = [
+        '{"lemma": "яблоко"}',
         '{"translation": "Apfel"}',
         '{"front_text": "**Apfel** ist ein sehr gutes Beispiel"}',
         '{"grammar_table": "<table>g</table>"}',
