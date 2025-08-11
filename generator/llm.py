@@ -452,6 +452,13 @@ def generate_image_prompt(word: str, lang: str) -> str:
     if not word:
         return word
 
+    try:
+        translated = translate_text(word, lang, "en")
+        if translated:
+            word = re.sub(r"\*\*", "", translated).strip()
+    except Exception as exc:
+        logger.warning("Failed to translate word '%s' to English: %s", word, exc)
+
     user_prompt = prompts._image_template().format(word=word.strip(), lang=lang)
     system_prompt = prompts._image_system()
     messages = [

@@ -19,6 +19,7 @@ from generator.llm import (
     RateLimitException,
     _chat_completion_with_retries,
     REQUEST_TIMEOUT,
+    translate_text,
 )
 
 # --- настройка логгера ---
@@ -102,11 +103,22 @@ def _sanitize(word: str) -> str:
     return sanitized[:100]
 
 
+def _detect_language(text: str) -> str:
+    return "ru" if re.search(r"[А-Яа-я]", text) else "de"
+
+
 def generate_image_prompt(word: str) -> Optional[str]:
     """Return an English image prompt for ``word`` using the LLM."""
     if not word:
         logger.error("Empty word for prompt generation")
         return None
+    src_lang = _detect_language(word)
+    try:
+        translated = translate_text(word, src_lang, "en")
+        if translated:
+            word = re.sub(r"\*\*", "", translated).strip()
+    except Exception as exc:
+        logger.warning("Failed to translate word '%s' to English: %s", word, exc)
     user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip())
     messages = [
         {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
