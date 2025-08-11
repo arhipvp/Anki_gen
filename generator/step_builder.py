@@ -4,9 +4,10 @@ import re
 import time
 
 from . import llm, metrics
+from .prompts import get_prompt
 
 # use internal helper to guarantee bold highlighting
-from .llm import _ensure_bold
+from .llm import _ensure_bold, GROUP_PROMPTS
 from anki_gen.card import Card
 
 logger = logging.getLogger(__name__)
@@ -50,16 +51,9 @@ def detect_language(text: str) -> str:
 
 def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -> None:
     """Перевод слова; ожидаем JSON с ключом 'translation'."""
-    if src_lang == "de" and tgt_lang == "ru":
-        base_prompt = (
-            f"Übersetze das Wort '{card.word}' ins Russische. "
-            'Gib JSON {"translation": "<übersetzung>"} zurück'
-        )
-    elif src_lang == "ru" and tgt_lang == "de":
-        base_prompt = (
-            f"Переведи слово '{card.word}' на немецкий. "
-            'Верни JSON {"translation": "<перевод>"}'
-        )
+    tmpl = get_prompt(src_lang, "translate_word")
+    if tmpl:
+        base_prompt = tmpl.format(word=card.word)
     else:
         base_prompt = (
             f"Translate the word '{card.word}' from {src_lang} to {tgt_lang}. "
@@ -88,16 +82,19 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
 def generate_sentence(card: Card) -> None:
     """Пример предложения; ожидаем JSON с 'front_text'."""
     lang = detect_language(card.word)
-    if lang == "ru":
-        prompt = (
-            f"Составь русское предложение со словом '{card.word}' (не менее пяти слов). "
-            'Верни JSON {"front_text": "<предложение>"}'
-        )
-    else:
-        prompt = (
-            f"Erstelle einen deutschen Satz mit dem Wort '{card.word}' (mindestens fünf Wörter). "
-            'Gib JSON {"front_text": "<Satz>"} zurück'
-        )
+    tmpl = get_prompt(lang, "generate_sentence")
+    if tmpl is None:
+        if lang == "ru":
+            tmpl = (
+                "Составь русское предложение со словом \"{word}\" (не менее пяти слов). "
+                'Верни JSON {"front_text": "<предложение>"}'
+            )
+        else:
+            tmpl = (
+                "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter). "
+                'Gib JSON {"front_text": "<Satz>"} zurück'
+            )
+    prompt = tmpl.format(word=card.word)
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
     raw = llm.ask(prompt)
@@ -138,73 +135,13 @@ def translate_sentence(card: Card, src_lang: str, tgt_lang: str) -> None:
 def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     """Запрашиваем мини-грамматику в зависимости от части речи."""
     pos = pos_meta.get("pos") if pos_meta else None
-
-    templates = {
-        "noun": (
-            "For the noun '{word}' create an HTML table with definite and"
-            " indefinite articles in Nominativ, Akkusativ and Dativ cases.\n"
-            "The table must have the form:\n"
-            "<table>\n"
-            "  <tr><th></th><th>der</th><th>ein</th></tr>\n"
-            "  <tr><td>Nominativ</td><td>der {word}</td><td>ein {word}</td></tr>\n"
-            "  <tr><td>Akkusativ</td><td>den {word}</td><td>einen {word}</td></tr>\n"
-            "  <tr><td>Dativ</td><td>dem {word}</td><td>einem {word}</td></tr>\n"
-            "</table>.\n"
-            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
-        ),
-        "verb": (
-            "List Infinitiv, Pr\u00e4teritum and Partizip II forms of the verb '{word}'. "
-            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
-        ),
-        "adj": (
-            "List Positiv, Komparativ and Superlativ forms of the adjective '{word}'. "
-            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
-        ),
-        "adv": (
-            "List Positiv, Komparativ and Superlativ forms of the adverb '{word}' if available. "
-            "Return JSON {{\"grammar_table\": \"<ul>...</ul>\"}}"
-        ),
-        "num": (
-            "Give cardinal and ordinal forms of the number '{word}' and a short declension table for numbers 1-19 in Nominativ, Akkusativ and Dativ. "
-            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
-        ),
-        "pron": (
-            "Provide the case paradigm of the pronoun '{word}'. "
-            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
-        ),
-        "det": (
-            "Show declension of definite, indefinite and negative articles for '{word}' in all cases. "
-            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
-        ),
-        "prep": (
-            "List the cases governed by the preposition '{word}' and give an example phrase. "
-            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
-        ),
-        "conj": (
-            "Indicate whether '{word}' is coordinating or subordinating and provide an example word order. "
-            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
-        ),
-        "part": (
-            "Give a short meaning of the particle or modal word '{word}' and typical sentence positions. "
-            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
-        ),
-        "intj": (
-            "Describe a usage situation for the interjection '{word}' and punctuation. "
-            "Return JSON {{\"grammar_table\": \"<div>...</div>\"}}"
-        ),
-        "sepverb": (
-            "Provide Präsens, Präteritum and Partizip II forms of the separable verb '{word}' with prefix separated. "
-            "Return JSON {{\"grammar_table\": \"<table>...</table>\"}}"
-        ),
-    }
-
-    if pos in templates:
-        prompt = templates[pos].format(word=card.word)
-    else:
-        prompt = (
-            f"Provide grammar info for '{card.word}'. "
-            'Return JSON {"grammar_table": "..."}'
+    prompt_key = f"grammar_{pos}" if pos else "grammar_default"
+    tmpl = GROUP_PROMPTS.get(prompt_key)
+    if tmpl is None:
+        tmpl = GROUP_PROMPTS.get("grammar_default") or (
+            "Provide grammar info for '{word}'. Return JSON {\"grammar_table\": \"...\"}"
         )
+    prompt = tmpl.format(word=card.word)
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
     raw = llm.ask(prompt)
@@ -232,16 +169,19 @@ def generate_image_prompt(card: Card) -> None:
     """Короткий промт на языке слова; JSON с 'image_prompt'."""
     word = card.word
     lang = detect_language(word)
-    if lang == "ru":
-        prompt = (
-            "Составь короткий промт для генерации изображения по слову '{w}' (не более 12 слов). "
-            'Верни JSON {{"image_prompt": "<промт>"}}'
-        ).format(w=word)
-    else:
-        prompt = (
-            "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort '{w}' (höchstens 12 Wörter). "
-            'Gib JSON {{"image_prompt": "<Prompt>"}} zurück'
-        ).format(w=word)
+    tmpl = get_prompt(lang, "generate_image_prompt")
+    if tmpl is None:
+        if lang == "ru":
+            tmpl = (
+                "Составь короткий промт для генерации изображения по слову \"{word}\" (не более 12 слов). "
+                'Верни JSON {"image_prompt": "<промт>"}'
+            )
+        else:
+            tmpl = (
+                "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 12 Wörter). "
+                'Gib JSON {"image_prompt": "<Prompt>"} zurück'
+            )
+    prompt = tmpl.format(word=word)
     logger.debug("LLM prompt: %s", prompt[:200])
     start = time.perf_counter()
     raw = llm.ask(prompt)
