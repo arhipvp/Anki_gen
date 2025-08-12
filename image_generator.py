@@ -10,16 +10,9 @@ from typing import Optional
 from dataclasses import dataclass
 
 import requests
-import openai
-from openai.error import OpenAIError
 from dotenv import load_dotenv
 
-from generator import _get_prompt
-from generator.llm import (
-    RateLimitException,
-    _chat_completion_with_retries,
-    REQUEST_TIMEOUT,
-)
+from generator import generate_image_prompt
 
 # --- настройка логгера ---
 logger = logging.getLogger(__name__)
@@ -43,11 +36,6 @@ def _conf(name: str, default=None):
     if settings and hasattr(settings, name):
         return getattr(settings, name)
     return os.getenv(name, default)
-
-# OpenRouter / OpenAI базовые настройки
-openai.api_key = _conf("OPENROUTER_API_KEY")
-openai.api_base = _conf("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL_NAME = _conf("LLM_MODEL", "gpt-3.5-turbo")
 
 # GenAPI / провайдеры
 GENAPI_URL = _conf("GENAPI_URL")
@@ -80,17 +68,6 @@ GENAPI_POLL_DELAY = _to_float("GENAPI_POLL_DELAY", 1.0)
 GENAPI_MAX_POLLS = _to_int("GENAPI_MAX_POLLS", 60)
 GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
 
-DEFAULT_IMAGE_SYSTEM = (
-    "Ты генерируешь короткие промты для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий). Промт должен явно описывать действие или предмет, соответствующий этому слову."
-)
-DEFAULT_IMAGE_TEMPLATE = (
-    "Сформулируй короткий промт для генерации изображения по слову '{word}'. "
-    "Включи в описание действие или предмет, раскрывающий значение слова, и по возможности используй само слово. Ответь одной строкой на языке этого слова."
-)
-IMAGE_PROMPT_SYSTEM = _get_prompt("image", "system_prompt") or DEFAULT_IMAGE_SYSTEM
-IMAGE_PROMPT_TEMPLATE = _get_prompt("image", "prompt_template") or DEFAULT_IMAGE_TEMPLATE
-
-
 @dataclass
 class ImageResult:
     """Result of an image generation request."""
@@ -102,36 +79,6 @@ def _sanitize(word: str) -> str:
     """Return a safe filename fragment derived from ``word``."""
     sanitized = re.sub(r"[^\w\-]", "_", word.lower())
     return sanitized[:100]
-
-
-def generate_image_prompt(word: str) -> Optional[str]:
-    """Сгенерировать промт для изображения на языке исходного слова."""
-    if not word:
-        logger.error("Empty word for prompt generation")
-        return None
-    user_prompt = IMAGE_PROMPT_TEMPLATE.format(word=word.strip())
-    messages = [
-        {"role": "system", "content": IMAGE_PROMPT_SYSTEM},
-        {"role": "user", "content": user_prompt},
-    ]
-    logger.debug("Image prompt messages:\n%s", json.dumps(messages, indent=2, ensure_ascii=False))
-    try:
-        response = _chat_completion_with_retries(
-            model=MODEL_NAME,
-            messages=messages,
-            request_timeout=REQUEST_TIMEOUT,
-        )
-        prompt = response.choices[0].message.content.strip()
-        logger.debug("Image prompt LLM response: %s", prompt)
-        logger.info("Image prompt generated: %s", prompt)
-        return prompt
-    except RateLimitException as exc:
-        logger.error("LLM rate limit while creating image prompt: %s", exc)
-    except OpenAIError as exc:
-        logger.error("LLM error while creating image prompt: %s", exc)
-    except Exception as exc:
-        logger.error("Failed to create image prompt: %s", exc)
-    return None
 
 
 def generate_with_genapi(prompt: str) -> ImageResult:
@@ -273,9 +220,9 @@ def generate_image(prompt: str) -> ImageResult:
     return result
 
 
-def generate_image_for_word(word: str) -> ImageResult:
+def generate_image_for_word(word: str, lang: str) -> ImageResult:
     """Generate an image for ``word`` using an LLM-created prompt."""
-    prompt = generate_image_prompt(word)
+    prompt = generate_image_prompt(word, lang)
     logger.debug("Image generation prompt: %s", prompt)
     if not prompt:
         logger.error("Unable to generate prompt for word '%s'", word)

@@ -79,3 +79,20 @@ def test_generate_image_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'pollinations')
     res = image_generator.generate_image('word')
     assert res.path.endswith('p.png')
+
+
+def test_generate_image_for_word_delegates(monkeypatch, tmp_path):
+    def fake_generate_image_prompt(word, lang):
+        assert word == 'Haus'
+        assert lang == 'de'
+        return 'a house'
+
+    def fake_generate_image(prompt):
+        assert prompt == 'a house'
+        return image_generator.ImageResult(str(tmp_path / 'h.png'))
+
+    monkeypatch.setattr(image_generator, 'generate_image_prompt', fake_generate_image_prompt)
+    monkeypatch.setattr(image_generator, 'generate_image', fake_generate_image)
+
+    res = image_generator.generate_image_for_word('Haus', 'de')
+    assert res.path.endswith('h.png')
