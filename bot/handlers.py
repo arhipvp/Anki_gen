@@ -28,8 +28,7 @@ async def send_card_message(
     image_path: str | None = None,
     error: str | None = None,
 ) -> None:
-    """Send the generated card to the user as a single text message."""
-    _ = image_path  # image sending removed
+    """Send the generated card to the user with optional image."""
     img_field = next(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
         None,
@@ -40,7 +39,13 @@ async def send_card_message(
         if not value:
             continue
         if f == img_field:
-            value = "\U0001F5BC " + value  # 🖼 image prompt
+            prompt = card.get("_img_prompt")
+            if prompt:
+                value = "\U0001F5BC " + prompt  # 🖼 image prompt
+            elif os.path.isfile(value):
+                continue
+            else:
+                value = "\U0001F5BC " + value  # 🖼 image prompt
         elif "grammar" in f.lower():
             value = "\U0001F4D6 " + value  # 📖 grammar table
         lines.append(_md_to_html(value))
@@ -48,6 +53,26 @@ async def send_card_message(
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
     message = _sanitize_html(message)
+    if image_path:
+        try:
+            if os.path.isfile(image_path):
+                with open(image_path, "rb") as img:
+                    await target.reply_photo(
+                        img,
+                        caption=message,
+                        reply_markup=reply_markup,
+                        parse_mode=constants.ParseMode.HTML,
+                    )
+            else:
+                await target.reply_photo(
+                    image_path,
+                    caption=message,
+                    reply_markup=reply_markup,
+                    parse_mode=constants.ParseMode.HTML,
+                )
+            return
+        except Exception:
+            pass
     await target.reply_text(
         message,
         reply_markup=reply_markup,
@@ -114,6 +139,9 @@ def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> di
             None,
         )
         if img_field:
+            original = card.get(img_field)
+            if original:
+                card["_img_prompt"] = original
             card[img_field] = image_path
         else:
             if os.path.isfile(image_path):
@@ -267,20 +295,13 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")), None
         )
         if img_field:
-            card[img_field] = img_path
-        else:
-            if os.path.isfile(img_path):
-                store_media_file(img_path)
-                img_tag = f'<img src="{os.path.basename(img_path)}" />'
-            else:
-                img_tag = f'<img src="{img_path}" />'
-            back_field = next(
-                (f for f in MODEL_FIELDS if f.lower().startswith("back")),
-                MODEL_FIELDS[-1],
-            )
-            card[back_field] = card.get(back_field, "") + "\n" + img_tag
+            card[img_field] = prompt
+        card = attach_image(card, "", "", img_path)
+        img_path = card.pop("_img_path", None)
+        card.pop("_img_error", None)
         context.user_data["generated_card"] = card
-        context.user_data["image_path"] = img_path
+        if img_path:
+            context.user_data["image_path"] = img_path
         context.user_data.pop("img_error", None)
         reply_markup = build_card_keyboard(False)
         await send_card_message(
@@ -460,7 +481,13 @@ async def handle_card_action(
         img_result = generate_image(img_prompt)
         img_path = img_result.path
         img_error = img_result.error
+        img_field = next(
+            (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
+            None,
+        )
         if img_path:
+            if img_field:
+                card[img_field] = img_prompt
             card = attach_image(card, word, lang, img_path)
             img_error = None
             img_path = card.pop("_img_path", None)
