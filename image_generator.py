@@ -56,7 +56,7 @@ IMAGE_GEN_PROVIDER = _conf("IMAGE_GEN_PROVIDER", "genapi")
 
 ANKI_MEDIA_DIR = Path(_conf("ANKI_MEDIA_DIR", "anki_media"))
 
-GENAPI_API_KEY = _conf("GENAPI_GENAPI_API_KEY", None) or _conf("GENAPI_API_KEY", None)
+GENAPI_API_KEY = _conf("GENAPI_API_KEY", None)
 
 def _to_int(name: str, default: int) -> int:
     try:
