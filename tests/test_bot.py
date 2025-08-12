@@ -254,25 +254,12 @@ def test_attach_image_with_user_path(monkeypatch):
     assert result["_img_error"] is None
 
 
-def test_attach_image_generate(monkeypatch):
-    class Res:
-        path = "gen.png"
-        error = None
-
-    def fake_generate(prompt):
-        return Res()
-
-    def fake_prompt(word, lang):
-        return "p"
-
-    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", True)
+def test_attach_image_no_auto_generation(monkeypatch):
     monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
-    monkeypatch.setattr(bot.handlers, "generate_image", fake_generate)
-    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_image_prompt", fake_prompt)
     card = {"Front": "f", "Back": "b"}
     result = bot.attach_image(card, "w", "de", None)
-    assert result["Image"] == "gen.png"
-    assert result["_img_path"] == "gen.png"
+    assert "Image" not in result
+    assert result["_img_path"] is None
 
 
 def test_build_card_keyboard():

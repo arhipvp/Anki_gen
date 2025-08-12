@@ -176,37 +176,6 @@ def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> di
             )
             card[back_field] = card.get(back_field, "") + "\n" + img_tag
         img_used = image_path
-    elif ENABLE_IMAGES and card:
-        img_prompt = bot_pkg.generate_image_prompt(word, lang)
-        img_result = generate_image(img_prompt)
-        img_path = img_result.path
-        if img_path:
-            img_field = next(
-                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
-                None,
-            )
-            if img_field:
-                card[img_field] = img_path
-            else:
-                if os.path.isfile(img_path):
-                    store_media_file(img_path)
-                    img_tag = f'<img src="{os.path.basename(img_path)}" />'
-                else:
-                    img_tag = f'<img src="{img_path}" />'
-                back_field = next(
-                    (f for f in MODEL_FIELDS if f.lower().startswith("back")),
-                    MODEL_FIELDS[-1],
-                )
-                card[back_field] = card.get(back_field, "") + "\n" + img_tag
-            img_used = img_path
-        else:
-            img_error = img_result.error
-            img_field = next(
-                (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
-                None,
-            )
-            if img_field:
-                card.pop(img_field, None)
 
     card["_img_path"] = img_used
     card["_img_error"] = img_error
@@ -221,10 +190,13 @@ def build_card_keyboard(img_error: bool) -> InlineKeyboardMarkup:
             InlineKeyboardButton("\u267b\ufe0f Перегенерировать", callback_data="regen"),
         ],
         [
+            InlineKeyboardButton("\ud83e\udd16 Сгенерировать автоматически", callback_data="autoimg"),
             InlineKeyboardButton("\U0001f58a\ufe0f Описать картинку", callback_data="prompt"),
-            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
         ],
-        [InlineKeyboardButton("\u274e Без картинки", callback_data="noimg")],
+        [
+            InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
+            InlineKeyboardButton("\u274e Без картинки", callback_data="noimg"),
+        ],
     ]
     _ = img_error  # зарезервировано на будущее
     return InlineKeyboardMarkup(keyboard)
@@ -545,6 +517,38 @@ async def handle_card_action(
             reply_markup,
             context.user_data.get("image_path"),
             context.user_data.get("img_error"),
+        )
+        await query.delete_message()
+
+    elif action == "autoimg" and card:
+        if not ENABLE_IMAGES:
+            await _edit_message(query, "\u26a0\ufe0f Генерация изображений отключена")
+            return
+        word = context.user_data.get("word")
+        lang = context.user_data.get("lang", LANGS[0])
+        img_prompt = bot_pkg.generate_image_prompt(word, lang)
+        img_result = generate_image(img_prompt)
+        img_path = img_result.path
+        img_error = img_result.error
+        if img_path:
+            card = attach_image(card, word, lang, img_path)
+            img_error = None
+            img_path = card.pop("_img_path", None)
+            card.pop("_img_error", None)
+        if img_error:
+            context.user_data["img_error"] = img_error
+        else:
+            context.user_data.pop("img_error", None)
+        if img_path:
+            context.user_data["image_path"] = img_path
+        reply_markup = build_card_keyboard(bool(img_error))
+        context.user_data["generated_card"] = card
+        await send_card_message(
+            query.message,
+            card,
+            reply_markup,
+            img_path,
+            img_error,
         )
         await query.delete_message()
 
