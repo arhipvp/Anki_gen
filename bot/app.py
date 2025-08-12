@@ -79,7 +79,9 @@ async def run_bot() -> Application:
     application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_word))
     application.add_handler(
-        CallbackQueryHandler(handle_card_action, pattern="^(add|regen|prompt|cancel|noimg)$")
+        CallbackQueryHandler(
+            handle_card_action, pattern="^(add|regen|prompt|cancel|noimg|autoimg)$"
+        )
     )
     application.add_handler(
         CallbackQueryHandler(handle_settings_callback, pattern="^(show|edit|delete)")
