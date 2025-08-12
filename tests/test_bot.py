@@ -172,6 +172,18 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
             "grammar_table",
         ],
     )
+    monkeypatch.setattr(
+        bot.handlers,
+        "MODEL_FIELDS",
+        [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ],
+    )
     msg = DummyMessage()
     card = {
         "word": "front",
@@ -184,6 +196,33 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
     await bot.send_card_message(msg, card, reply_markup=None)
     assert msg.sent
     assert "<div" not in msg.sent[0]
+
+
+@pytest.mark.asyncio
+async def test_send_card_message_with_image(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        bot,
+        "MODEL_FIELDS",
+        ["word", "translation", "Image"],
+    )
+    monkeypatch.setattr(
+        bot.handlers,
+        "MODEL_FIELDS",
+        ["word", "translation", "Image"],
+    )
+    img = tmp_path / "img.png"
+    img.write_bytes(b"test")
+    msg = DummyMessage()
+    card = {
+        "word": "front",
+        "translation": "back",
+        "Image": str(img),
+        "_img_prompt": "prompt text",
+    }
+    await bot.send_card_message(msg, card, reply_markup=None, image_path=str(img))
+    assert msg.photo is not None
+    assert "prompt text" in msg.caption
+    assert str(img) not in msg.caption
 
 
 def test_sanitize_html_multiline_table():
