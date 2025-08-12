@@ -38,6 +38,18 @@ def notify_admins(
     url = f"https://api.telegram.org/bot{_TOKEN}/sendMessage"
     for cid in ids:
         try:
-            requests.post(url, data={"chat_id": cid, "text": message})
-        except Exception as exc:
-            logger.debug("Failed to notify %s: %s", cid, exc)
+            response = requests.post(url, data={"chat_id": cid, "text": message})
+            response.raise_for_status()
+            logger.debug(
+                "Notified %s successfully with status code %s",
+                cid,
+                response.status_code,
+            )
+        except requests.RequestException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", "unknown")
+            logger.warning(
+                "Failed to notify %s (status code %s): %s",
+                cid,
+                status,
+                exc,
+            )
