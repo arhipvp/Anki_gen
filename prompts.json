@@ -8,7 +8,7 @@
     "translate_word": "Übersetze das Wort \"{word}\" ins Russische. Gib JSON {\"translation\": \"<übersetzung>\"} zurück",
     "normalize_word": "Gib die Grundform des deutschen Wortes \"{word}\" an. Gib JSON {\"lemma\": \"<grundform>\"} zurück",
     "generate_sentence": "Erstelle einen deutschen Satz mit dem Wort \"{word}\" (mindestens fünf Wörter) und markiere dieses Wort mit **. Gib JSON {\"front_text\": \"<Satz>\"} zurück",
-    "generate_image_prompt": "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 12 Wörter). Gib JSON {\"image_prompt\": \"<Prompt>\"} zurück",
+    "generate_image_prompt": "Formuliere einen sehr kurzen Prompt (2–3 Wörter) zur Bildgenerierung für das Wort \"{word}\". Gib JSON {\"image_prompt\": \"<Prompt>\"} zurück",
     "system_prompt": "Ты помогаешь создавать карточки ANKI. Верни JSON со следующими ключами: {fields}."
   },
   "ru": {
@@ -20,12 +20,12 @@
     "translate_word": "Переведи слово \"{word}\" на немецкий. Верни JSON {\"translation\": \"<перевод>\"}",
     "normalize_word": "Укажи начальную форму русского слова \"{word}\". Верни JSON {\"lemma\": \"<lemma>\"}",
     "generate_sentence": "Составь русское предложение со словом \"{word}\" (не менее пяти слов) и выдели это слово **жирным**. Верни JSON {\"front_text\": \"<предложение>\"}",
-    "generate_image_prompt": "Составь короткий промт для генерации изображения по слову \"{word}\" (не более 12 слов). Верни JSON {\"image_prompt\": \"<промт>\"}",
+    "generate_image_prompt": "Составь очень короткий промт (2–3 слова) для генерации изображения по слову \"{word}\". Верни JSON {\"image_prompt\": \"<промт>\"}",
     "system_prompt": "Ты помогаешь создавать карточки ANKI. Верни JSON со следующими ключами: {fields}."
   },
   "image": {
-    "prompt_template": "Сформулируй короткий промт для генерации изображения по слову \"{word}\". Включи в описание действие или предмет, раскрывающий значение слова, и по возможности используй само слово. Ответь одной строкой на языке этого слова.",
-    "system_prompt": "Ты генерируешь короткие промты для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий). Промт должен явно описывать действие или предмет, соответствующий этому слову."
+    "prompt_template": "Сформулируй очень короткий промт (2–3 слова) для генерации изображения по слову \"{word}\". Включи действие или предмет, раскрывающий значение слова, и по возможности используй само слово. Ответь одной строкой на языке этого слова.",
+    "system_prompt": "Ты генерируешь очень короткие промты (2–3 слова) для создания изображений. Отвечай на том же языке, что и исходное слово (русский или немецкий). Промт должен описывать действие или предмет, соответствующий этому слову."
   },
   "translation": {
     "system_prompt": "Ты переводчик с {source_lang} на {target_lang}. Ответь только переводом."
