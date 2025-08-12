@@ -31,7 +31,10 @@ def sanitize_html(text: str) -> str:
     """Convert tables to plain text and remove unsupported HTML tags."""
     soup = BeautifulSoup(text, "html.parser")
     _table_to_text(soup)
-    for tag in soup.find_all(["div", "table", "tr", "td", "span"]):
+    for ul in soup.find_all("ul"):
+        items = [li.get_text(" ", strip=True) for li in ul.find_all("li")]
+        ul.replace_with("\n".join(f"• {item}" for item in items))
+    for tag in soup.find_all(["div", "table", "tr", "td", "span", "li", "ul"]):
         tag.unwrap()
     return soup.decode_contents()
 

@@ -203,6 +203,12 @@ def test_sanitize_html_multiline_table():
     assert sanitized == expected
 
 
+def test_sanitize_html_list():
+    html = "<ul><li>eins</li><li>zwei</li></ul>"
+    sanitized = sanitize_html(html)
+    assert sanitized == "• eins\n• zwei"
+
+
 def test_clean_caption():
     assert "<" not in bot.clean_caption("foo<br>bar")
 
