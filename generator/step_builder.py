@@ -213,12 +213,12 @@ def generate_image_prompt(card: Card) -> None:
     if tmpl is None:
         if lang == "ru":
             tmpl = (
-                "Составь короткий промт для генерации изображения по слову \"{word}\" (не более 12 слов). "
+                "Составь короткий промт для генерации изображения по слову \"{word}\" (не более 3 слов). "
                 'Верни JSON {"image_prompt": "<промт>"}'
             )
         else:
             tmpl = (
-                "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 12 Wörter). "
+                "Formuliere einen kurzen Prompt zur Bildgenerierung für das Wort \"{word}\" (höchstens 3 Wörter). "
                 'Gib JSON {"image_prompt": "<Prompt>"} zurück'
             )
     prompt = tmpl.replace("{word}", word)

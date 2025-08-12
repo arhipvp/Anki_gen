@@ -16,5 +16,5 @@
   "grammar_intj": "Describe a usage situation for the interjection '{word}' and punctuation. Return JSON {\"grammar_table\": \"<div>...</div>\"}.",
   "grammar_sepverb": "Provide Präsens, Präteritum and Partizip II forms of the separable verb '{word}' with prefix separated. Return JSON {\"grammar_table\": \"<table>...</table>\"}.",
   "grammar_default": "Provide grammar info for '{word}'. Return JSON {\"grammar_table\": \"...\"}.",
-  "image": "Опиши изображение для этого слова по-английски одной строкой (не более 12 слов), где центральный объект — это слово. Верни JSON {{ \"image_prompt\": \"краткое описание\" }}."
+  "image": "Опиши изображение для этого слова очень кратко (2–3 слова) на языке этого слова, где центральный объект — само слово. Верни JSON {{ \"image_prompt\": \"краткое описание\" }}."
 }

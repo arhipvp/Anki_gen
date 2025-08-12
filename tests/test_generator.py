@@ -66,13 +66,13 @@ def test_translate_word_missing_field(monkeypatch):
 
 def test_image_prompt_limit():
     card = Card(word="Computer")
-    long_prompt = " ".join([f"w{i}" for i in range(31)])
+    long_prompt = " ".join([f"w{i}" for i in range(4)])
     with pytest.raises(ValueError):
         Card(word="Computer", image_prompt=long_prompt)
 
 
-def test_image_prompt_limit_allows_30_words():
-    prompt = " ".join([f"w{i}" for i in range(30)])
+def test_image_prompt_limit_allows_3_words():
+    prompt = " ".join([f"w{i}" for i in range(3)])
     card = Card(word="Computer", image_prompt=prompt)
     assert card.image_prompt == prompt
 
@@ -83,7 +83,7 @@ def test_build_card_ru_swaps_word_and_translation(monkeypatch):
         '{"translation": "Apfel"}',
         '{"front_text": "**Apfel** ist ein sehr gutes Beispiel"}',
         '{"grammar_table": "<table>g</table>"}',
-        '{"image_prompt": "apple"}',
+        '{"image_prompt": "red apple"}',
     ]
 
     monkeypatch.setattr(generator.llm, "ask", lambda m: responses.pop(0))
