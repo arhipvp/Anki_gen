@@ -112,7 +112,7 @@ def test_generate_sentence_de(monkeypatch):
     seen = {}
 
     def fake_ask(messages):
-        seen["prompt"] = messages[1]["content"]
+        seen["prompt"] = messages[-1]["content"]
         return '{"front_text": "**Hund** läuft sehr schnell im großen Park"}'
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)
@@ -127,7 +127,7 @@ def test_generate_sentence_ru(monkeypatch):
     seen = {}
 
     def fake_ask(messages):
-        seen["prompt"] = messages[1]["content"]
+        seen["prompt"] = messages[-1]["content"]
         return '{"front_text": "Эта **собака** быстро бежит по парку"}'
 
     monkeypatch.setattr(generator.llm, "ask", fake_ask)

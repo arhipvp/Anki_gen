@@ -8,7 +8,7 @@ def test_group_prompts_format():
         ).replace("{front_text}", "front").replace("{sentence_text}", "front")
 
 
-def test_group_prompts_contain_json_instruction():
+def test_group_prompts_no_json_instruction():
     phrase = "Ответь только плоским JSON без пояснений и без ```"
     for tmpl in GROUP_PROMPTS.values():
-        assert phrase in tmpl
+        assert phrase not in tmpl
