@@ -25,6 +25,7 @@ def test_notify_admins_extra_message(monkeypatch):
     monkeypatch.setattr(telegram_logger, "requests", mock_requests)
     monkeypatch.setattr(telegram_logger, "_TOKEN", "token")
     monkeypatch.setattr(telegram_logger, "_ADMIN_IDS", ["1"])
+    monkeypatch.setattr(telegram_logger, "_ENABLE_LOGS", True)
 
     telegram_logger.notify_admins("head", "details")
 

@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 _TOKEN = settings.TELEGRAM_BOT_TOKEN
 _ADMIN_IDS = [str(x) for x in settings.ADMIN_IDS]
+_ENABLE_LOGS = getattr(settings, "ENABLE_ADMIN_LOGS", False)
 
 
 def notify_admins(
@@ -23,7 +24,7 @@ def notify_admins(
     ``None`` to use the default admin list.
     """
 
-    if not _TOKEN:
+    if not _TOKEN or not _ENABLE_LOGS:
         return
 
     if isinstance(chat_ids, str):
