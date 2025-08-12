@@ -1,14 +1,15 @@
 import generator.llm as llm
+from utils.json import parse_json
 
 
-def test_extract_json_cases():
+def test_parse_json_cases():
     cases = [
         ('{"a":1}', {"a": 1}),
         ('```json\n{"b":2}\n```', {"b": 2}),
         ('Here is result:\n{\n "c":3\n}', {"c": 3}),
     ]
     for raw, expected in cases:
-        assert llm._extract_json(raw) == expected
+        assert parse_json(raw) == expected
 
 
 def test_ask_llm_json_retry(monkeypatch):

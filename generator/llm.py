@@ -3,9 +3,9 @@ import logging
 import os
 import re
 import time
-from typing import Dict, List, Optional
 from pathlib import Path
 from functools import lru_cache
+from typing import Dict, List, Optional
 
 from telegram_logger import notify_admins
 
@@ -20,8 +20,9 @@ from openai.error import (
 from dotenv import load_dotenv
 
 from anki_client import get_model_fields, refresh_model_fields
-from . import prompts, metrics
 from anki_gen.card import Card
+from utils.json import JSONParseError, parse_json
+from . import metrics, prompts
 
 # --- конфиг ---
 load_dotenv()
@@ -164,9 +165,6 @@ SYSTEM_JSON_ONLY = (
     " Никакого markdown или текста вне JSON."
 )
 
-JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
-
-
 def ask(messages: List[Dict[str, str]]) -> str:
     """Отправить список ``messages`` в LLM и вернуть необработанный ответ."""
     dump = json.dumps(messages, ensure_ascii=False)
@@ -192,35 +190,6 @@ def ask(messages: List[Dict[str, str]]) -> str:
     logger.debug("LLM raw: %s", raw[:500])
     notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{raw[:TRUNCATE_RESPONSE]}")
     return raw
-
-
-def _extract_json(raw: str) -> Dict[str, str]:
-    """Return the first JSON object found in ``raw``.
-
-    Removes code fences like ```json. Raises ``ValueError`` if no JSON found.
-    """
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL).strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-
-    try:
-        from jsonfinder import jsonfinder
-        for _, _, obj in jsonfinder(text, json_only=True):
-            if isinstance(obj, dict):
-                logger.warning("Parsed JSON after fallback regex")
-                return obj
-    except Exception:
-        pass
-
-    match = JSON_RE.search(text)
-    if match:
-        logger.warning("Parsed JSON after fallback regex")
-        return json.loads(match.group(0))
-    raise ValueError("No JSON found")
-
-
 def ask_llm_json(prompt: str) -> Dict[str, str]:
     """Send prompt to LLM and parse JSON response."""
     logger.info("LLM prompt: %s", prompt)
@@ -242,8 +211,8 @@ def ask_llm_json(prompt: str) -> Dict[str, str]:
         logger.debug("LLM raw response: %s", content)
         notify_admins("\u2B05\uFE0F \u041Eтвет LLM", f"{MODEL_NAME}:\n{content[:TRUNCATE_RESPONSE]}")
         try:
-            return _extract_json(content)
-        except ValueError:
+            return parse_json(content)
+        except JSONParseError:
             if attempt == 0:
                 messages[1]["content"] += "\nОтветь снова, только JSON, без пояснений."
                 continue
