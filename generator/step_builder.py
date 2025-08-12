@@ -3,11 +3,12 @@ import logging
 import re
 import time
 
+from utils.json import JSONParseError, parse_json
 from . import llm, metrics
 from .prompts import get_prompt, get_system_prompt
 
 # use internal helper to guarantee bold highlighting
-from .llm import _ensure_bold, GROUP_PROMPTS
+from .llm import GROUP_PROMPTS, _ensure_bold
 from anki_gen.card import Card
 
 logger = logging.getLogger(__name__)
@@ -16,30 +17,6 @@ logger = logging.getLogger(__name__)
 class ParsingError(Exception):
     """Проблемы с извлечением/валидностью JSON-ответа LLM."""
     pass
-
-
-# ──────────────────────────── helpers ──────────────────────────── #
-
-def safe_json(raw: str) -> dict:
-    """Извлечь первый валидный JSON из строки даже при шуме."""
-    if not raw or not raw.strip():
-        raise ParsingError("Empty response from LLM")
-
-    # Прямая попытка парсинга
-    try:
-        return json.loads(raw, strict=False)
-    except json.JSONDecodeError:
-        pass
-
-    # Ищем первую подстроку вида {...}
-    m = re.search(r"\{.*\}", raw, flags=re.S)
-    if not m:
-        raise ParsingError("No JSON object found in response")
-
-    try:
-        return json.loads(m.group(0), strict=False)
-    except Exception as exc:
-        raise ParsingError(str(exc)) from exc
 
 
 def detect_language(text: str) -> str:
@@ -80,11 +57,11 @@ def normalize_word(card: Card, lang: str, retries: int = 2) -> None:
         logger.debug("RAW LLM response: %r", raw)
         status = "ok"
         try:
-            data = safe_json(raw)
+            data = parse_json(raw)
             card.word = data["lemma"].strip()
             metrics.log("normalize_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             return
-        except (ParsingError, KeyError) as exc:
+        except (JSONParseError, KeyError) as exc:
             status = f"error:{exc}"
             metrics.log("normalize_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
@@ -118,11 +95,11 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
         logger.debug("RAW LLM response: %r", raw)
         status = "ok"
         try:
-            data = safe_json(raw)
+            data = parse_json(raw)
             card.translation = data["translation"].strip()
             metrics.log("translate_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             return
-        except (ParsingError, KeyError) as exc:
+        except (JSONParseError, KeyError) as exc:
             status = f"error:{exc}"
             metrics.log("translate_word", json.dumps(messages, ensure_ascii=False), raw, duration, status)
             logger.warning("Bad JSON (%s), attempt %s/%s", exc, attempt + 1, retries + 1)
@@ -158,12 +135,12 @@ def generate_sentence(card: Card) -> None:
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
     try:
-        data = safe_json(raw)
+        data = parse_json(raw)
         text = _ensure_bold(card.word, data["front_text"].strip())
         card.front_text = text
-    except ParsingError as exc:
+    except JSONParseError as exc:
         status = f"error:{exc}"
-        raise
+        raise ParsingError(str(exc)) from exc
     finally:
         metrics.log("generate_sentence", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
@@ -212,7 +189,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
     try:
-        data = safe_json(raw)
+        data = parse_json(raw)
         table = data.get("grammar_table", "")
         if isinstance(table, dict):
             table = "<ul>" + "".join(
@@ -221,9 +198,9 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
         elif isinstance(table, list):
             table = "<ul>" + "".join(f"<li>{item}</li>" for item in table) + "</ul>"
         card.grammar_table = str(table).strip()
-    except ParsingError as exc:
+    except JSONParseError as exc:
         status = f"error:{exc}"
-        raise
+        raise ParsingError(str(exc)) from exc
     finally:
         metrics.log("generate_grammar", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
@@ -258,11 +235,11 @@ def generate_image_prompt(card: Card) -> None:
     logger.debug("RAW LLM response: %r", raw)
     status = "ok"
     try:
-        data = safe_json(raw)
+        data = parse_json(raw)
         card.image_prompt = data["image_prompt"].strip()
-    except ParsingError as exc:
+    except JSONParseError as exc:
         status = f"error:{exc}"
-        raise
+        raise ParsingError(str(exc)) from exc
     finally:
         metrics.log("generate_image_prompt", json.dumps(messages, ensure_ascii=False), raw, duration, status)
 
