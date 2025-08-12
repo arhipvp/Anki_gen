@@ -22,6 +22,7 @@ from dotenv import load_dotenv
 from anki_client import get_model_fields, refresh_model_fields
 from anki_gen.card import Card
 from utils.json import JSONParseError, parse_json
+from utils import grammar
 from . import metrics, prompts
 
 # --- конфиг ---
@@ -341,7 +342,11 @@ def generate_card(word: str, lang: str) -> Card:
         collected["sentence"] = _ensure_bold(word, collected["sentence"])
 
     if "grammar_table" in collected:
-        collected["grammar_table"] = _postprocess_grammar(collected["grammar_table"])
+        table_raw = collected["grammar_table"]
+        if pos == "verb" and not grammar.is_verb_table_complete(str(table_raw)):
+            forms = grammar.fetch_verb_forms(word_de)
+            table_raw = grammar.build_verb_table(forms)
+        collected["grammar_table"] = _postprocess_grammar(str(table_raw))
 
     card = Card(
         word=collected.get("word", word),
