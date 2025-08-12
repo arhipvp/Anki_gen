@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     IMAGE_GEN_PROVIDER: str = Field("genapi", env="IMAGE_GEN_PROVIDER")
 
     ADMIN_IDS: List[int] = Field(default_factory=list, env="ADMIN_IDS")
+    ENABLE_ADMIN_LOGS: bool = Field(False, env="ENABLE_ADMIN_LOGS")
 
     GENAPI_URL: str = Field(
         "https://gen-api.ru/model/sdxl-lightning/api", env="GENAPI_URL"
