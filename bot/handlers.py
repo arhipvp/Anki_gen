@@ -477,17 +477,19 @@ async def handle_card_action(
             return
         word = context.user_data.get("word")
         lang = context.user_data.get("lang", LANGS[0])
-        img_prompt = bot_pkg.generate_image_prompt(word, lang)
-        img_result = generate_image(img_prompt)
-        img_path = img_result.path
-        img_error = img_result.error
         img_field = next(
             (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
             None,
         )
-        if img_path:
+        img_prompt = card.get(img_field) if img_field else None
+        if not img_prompt:
+            img_prompt = bot_pkg.generate_image_prompt(word, lang)
             if img_field:
                 card[img_field] = img_prompt
+        img_result = generate_image(img_prompt)
+        img_path = img_result.path
+        img_error = img_result.error
+        if img_path:
             card = attach_image(card, word, lang, img_path)
             img_error = None
             img_path = card.pop("_img_path", None)
