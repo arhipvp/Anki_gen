@@ -69,6 +69,7 @@ def normalize_word(card: Card, lang: str, retries: int = 2) -> None:
     for attempt in range(retries + 1):
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
         messages = [
+            {"role": "system", "content": llm.SYSTEM_JSON_ONLY},
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": prompt},
         ]
@@ -106,6 +107,7 @@ def translate_word(card: Card, src_lang: str, tgt_lang: str, retries: int = 2) -
     for attempt in range(retries + 1):
         prompt = base_prompt if attempt == 0 else base_prompt + " NO EXTRA TEXT."
         messages = [
+            {"role": "system", "content": llm.SYSTEM_JSON_ONLY},
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": prompt},
         ]
@@ -145,6 +147,7 @@ def generate_sentence(card: Card) -> None:
     prompt = tmpl.replace("{word}", card.word)
     system_prompt = get_system_prompt(lang, ["front_text"]) or ""
     messages = [
+        {"role": "system", "content": llm.SYSTEM_JSON_ONLY},
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
     ]
@@ -198,6 +201,7 @@ def generate_grammar(card: Card, pos_meta: dict | None = None) -> None:
     lang = pos_meta.get("lang") if pos_meta else detect_language(card.word)
     system_prompt = get_system_prompt(lang, ["grammar_table"]) or ""
     messages = [
+        {"role": "system", "content": llm.SYSTEM_JSON_ONLY},
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
     ]
@@ -243,6 +247,7 @@ def generate_image_prompt(card: Card) -> None:
     prompt = tmpl.replace("{word}", word)
     system_prompt = get_system_prompt(lang, ["image_prompt"]) or ""
     messages = [
+        {"role": "system", "content": llm.SYSTEM_JSON_ONLY},
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
     ]

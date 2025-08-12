@@ -160,7 +160,8 @@ logger.info("Loaded Anki model fields: %s", MODEL_FIELDS)
 TRUNCATE = 2000
 TRUNCATE_RESPONSE = 1500
 SYSTEM_JSON_ONLY = (
-    "Ты ассистент, который отвечает только сырым JSON. Никакого markdown или текста вне JSON."
+    "Ты ассистент, который отвечает только плоским JSON без пояснений и без ```."
+    " Никакого markdown или текста вне JSON."
 )
 
 JSON_RE = re.compile(r"\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*\}", re.DOTALL)
