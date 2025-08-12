@@ -3,6 +3,9 @@ import telegram_logger
 class DummyResponse:
     status_code = 200
 
+    def raise_for_status(self):
+        pass
+
 
 def test_notify_admins_extra_message(monkeypatch):
     calls = []
@@ -11,7 +14,15 @@ def test_notify_admins_extra_message(monkeypatch):
         calls.append((url, data))
         return DummyResponse()
 
-    monkeypatch.setattr(telegram_logger, "requests", type("R", (), {"post": staticmethod(fake_post)}))
+    mock_requests = type(
+        "R",
+        (),
+        {
+            "post": staticmethod(fake_post),
+            "RequestException": Exception,
+        },
+    )
+    monkeypatch.setattr(telegram_logger, "requests", mock_requests)
     monkeypatch.setattr(telegram_logger, "_TOKEN", "token")
     monkeypatch.setattr(telegram_logger, "_ADMIN_IDS", ["1"])
 
