@@ -11,7 +11,7 @@ from image_generator import generate_image
 from config import OPTIONAL_FIELD_PATTERNS
 from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTRUCTION
 import bot as bot_pkg
-from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, clean_caption, edit_message as _edit_message
+from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, edit_message as _edit_message
 import anki_client
 from anki_client import add_note_to_anki, store_media_file
 
@@ -24,84 +24,35 @@ logger = logging.getLogger(__name__)
 async def send_card_message(
     target,
     card: dict,
-    reply_markup: InlineKeyboardMarkup,
+    reply_markup: InlineKeyboardMarkup | None,
     image_path: str | None = None,
     error: str | None = None,
 ) -> None:
-    """Send the generated card to the user with an optional image."""
+    """Send the generated card to the user as a single text message."""
+    _ = image_path  # image sending removed
     img_field = next(
         (f for f in MODEL_FIELDS if f.lower() in ("image", "picture", "img")),
         None,
     )
     lines = []
     for f in MODEL_FIELDS:
-        if f == img_field:
-            continue
         value = card.get(f, "")
-        if "grammar" in f.lower() and value:
-            value = "\U0001F4D6 " + value  # 📖 open book symbol for grammar
+        if not value:
+            continue
+        if f == img_field:
+            value = "\U0001F5BC " + value  # 🖼 image prompt
+        elif "grammar" in f.lower():
+            value = "\U0001F4D6 " + value  # 📖 grammar table
         lines.append(_md_to_html(value))
-    message = "\n".join(lines)
+    message = "\n\n".join(lines)
     if error:
         message = f"\u26a0\ufe0f {error}\n\n" + message
     message = _sanitize_html(message)
-
-    # caption with only front and back fields
-    front_field = MODEL_FIELDS[0] if MODEL_FIELDS else next(iter(card.keys()))
-    back_field = MODEL_FIELDS[1] if len(MODEL_FIELDS) > 1 else front_field
-    front_text = str(card.get(front_field, ""))
-    back_text = str(card.get(back_field, ""))
-    caption_raw = f"{front_text}\n\n{back_text}"
-    caption = clean_caption(caption_raw)[:1024]
-    logger.debug("Photo caption (clean): %s", caption[:200])
-
-    img_path = None
-    if img_field and card.get(img_field):
-        img_path = card[img_field]
-    elif image_path:
-        img_path = image_path
-
-    if img_path:
-        if not (
-            os.path.isfile(img_path)
-            or img_path.startswith("http://")
-            or img_path.startswith("https://")
-        ):
-            logger.warning("Ignoring invalid image path: %s", img_path)
-            img_path = None
-
-    if img_path:
-        try:
-            if os.path.isfile(img_path):
-                with open(img_path, "rb") as photo:
-                    logger.debug("Sending local image %s", img_path)
-                    await target.reply_photo(
-                        photo=photo,
-                        caption=caption,
-                        reply_markup=reply_markup,
-                        parse_mode=None,
-                    )
-            else:
-                logger.debug("Sending image URL %s", img_path)
-                await target.reply_photo(
-                    photo=img_path,
-                    caption=caption,
-                    reply_markup=reply_markup,
-                    parse_mode=None,
-                )
-        except Exception as exc:
-            logger.error("Failed to send image %s: %s", img_path, exc)
-            await target.reply_text(
-                message,
-                reply_markup=reply_markup,
-                parse_mode=constants.ParseMode.HTML,
-            )
-    else:
-        await target.reply_text(
-            message,
-            reply_markup=reply_markup,
-            parse_mode=constants.ParseMode.HTML,
-        )
+    await target.reply_text(
+        message,
+        reply_markup=reply_markup,
+        parse_mode=constants.ParseMode.HTML,
+    )
 
 
 # ------------- функции обработки слова и изображений ------------- #
@@ -211,6 +162,7 @@ async def process_word(
     """Generate a card for ``word`` and show action buttons."""
     word = word.strip()
     logger.info("Processing word: %s", word)
+    _ = image_path
 
     lang, is_phrase = detect_language_and_phrase(word)
 
@@ -244,26 +196,6 @@ async def process_word(
         )
         return
 
-    card = attach_image(card, word, lang, image_path)
-    img_error = card.pop("_img_error", None)
-    img_path_used = card.pop("_img_path", None)
-
-    if img_error:
-        context.user_data["img_error"] = img_error
-    else:
-        context.user_data.pop("img_error", None)
-    if img_path_used:
-        context.user_data["image_path"] = img_path_used
-    else:
-        context.user_data.pop("image_path", None)
-
-    if not card:
-        logger.warning("Invalid card structure: %s", card)
-        await update.message.reply_text(
-            "\u26a0\ufe0f Не удалось создать карточку. Проверь структуру или промт."
-        )
-        return
-
     optional_patterns = {"image", "picture", "img", "grammar"} | set(
         OPTIONAL_FIELD_PATTERNS
     )
@@ -288,13 +220,11 @@ async def process_word(
     context.user_data["word"] = word
     context.user_data["lang"] = lang
 
-    reply_markup = build_card_keyboard(bool(img_error))
+    reply_markup = build_card_keyboard(False)
     await send_card_message(
         update.message,
         card,
         reply_markup,
-        img_path_used,
-        img_error,
     )
 
 
