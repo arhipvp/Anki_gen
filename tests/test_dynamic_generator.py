@@ -148,3 +148,50 @@ def test_generate_card_adj(monkeypatch):
     card = llm.generate_card("schnell", "de")
 
     assert "adjtable" in card.grammar_table
+
+
+def test_generate_card_skips_grammar_when_disabled(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    monkeypatch.setattr(llm, "detect_part_of_speech", lambda w, l: "noun")
+    monkeypatch.setattr(
+        llm,
+        "refresh_model_fields",
+        lambda: [
+            "word",
+            "translation",
+            "sentence",
+            "sentence_translation",
+            "image_prompt",
+            "grammar_table",
+        ],
+    )
+    llm.MODEL_FIELDS = [
+        "word",
+        "translation",
+        "sentence",
+        "sentence_translation",
+        "image_prompt",
+        "grammar_table",
+    ]
+
+    responses = [
+        {"word": "front"},
+        {"translation": "back"},
+        {"sentence": "one two three **front** four five"},
+        {"sentence_translation": "один два три **back** четыре пять"},
+        {"image_prompt": "img"},
+    ]
+
+    def fake_ask(prompt):
+        calls.append(prompt)
+        return responses.pop(0)
+
+    monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
+    monkeypatch.setattr(llm, "settings", SimpleNamespace(ENABLE_GRAMMAR=False))
+
+    card = llm.generate_card("Apfel", "de")
+
+    assert card.grammar_table == ""
+    assert len(calls) == 5

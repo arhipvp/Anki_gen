@@ -135,3 +135,37 @@ def test_generate_sentence_ru(monkeypatch):
     assert "Составь русское предложение" in seen["prompt"]
     assert "**" in seen["prompt"]
     assert "**собака**" in card.front_text
+
+
+def test_build_card_skips_grammar_when_disabled(monkeypatch):
+    from types import SimpleNamespace
+
+    responses = [
+        '{"lemma": "Computer"}',
+        '{"translation": "компьютер"}',
+        '{"front_text": "**Computer** ist sehr gut Beispiel"}',
+        '{"image_prompt": "computer on desk"}',
+    ]
+
+    def fake_ask(messages):
+        return responses.pop(0)
+
+    monkeypatch.setattr(generator.llm, "ask", fake_ask)
+    monkeypatch.setattr(
+        generator.llm, "translate_text", lambda t, s, tg: "Перевод **Computer**"
+    )
+    monkeypatch.setattr(generator.llm, "detect_part_of_speech", lambda w, l: "noun")
+    monkeypatch.setattr(
+        generator.step_builder, "settings", SimpleNamespace(ENABLE_GRAMMAR=False)
+    )
+
+    def fail_generate_grammar(*args, **kwargs):
+        raise AssertionError("should not call generate_grammar")
+
+    monkeypatch.setattr(
+        generator.step_builder, "generate_grammar", fail_generate_grammar
+    )
+
+    card = generator.build_card("Computer")
+
+    assert card.grammar_table == ""

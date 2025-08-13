@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     ENABLE_IMAGE_GENERATION: bool = Field(
         False, env="ENABLE_IMAGE_GENERATION"
     )
+    ENABLE_GRAMMAR: bool = Field(
+        True, env="ENABLE_GRAMMAR"
+    )
     IMAGE_GEN_PROVIDER: str = Field("genapi", env="IMAGE_GEN_PROVIDER")
 
     ADMIN_IDS: List[int] = Field(default_factory=list, env="ADMIN_IDS")
