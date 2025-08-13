@@ -308,6 +308,8 @@ def generate_card(word: str, lang: str) -> Card:
 
     for group, fields in FIELD_GROUPS.items():
         if group == "grammar":
+            if not getattr(settings, "ENABLE_GRAMMAR", True):
+                continue
             if pos == "noun":
                 prompt_key = "grammar_noun"
             elif pos == "verb":
@@ -341,7 +343,7 @@ def generate_card(word: str, lang: str) -> Card:
     if "sentence" in collected:
         collected["sentence"] = _ensure_bold(word, collected["sentence"])
 
-    if "grammar_table" in collected:
+    if getattr(settings, "ENABLE_GRAMMAR", True) and "grammar_table" in collected:
         table_raw = collected["grammar_table"]
         if pos == "verb" and not grammar.is_verb_table_complete(str(table_raw)):
             forms = grammar.fetch_verb_forms(word_de)

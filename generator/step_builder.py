@@ -11,6 +11,11 @@ from .prompts import get_prompt, get_system_prompt
 from .llm import GROUP_PROMPTS, _ensure_bold
 from anki_gen.card import Card
 
+try:
+    from settings import settings  # type: ignore
+except Exception:
+    settings = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -268,7 +273,8 @@ def build_card(word: str) -> Card:
         tgt_lang = "ru"
     generate_sentence(card)
     translate_sentence(card, src_lang, tgt_lang)
-    generate_grammar(card, {"pos": pos, "lang": src_lang})
+    if getattr(settings, "ENABLE_GRAMMAR", True):
+        generate_grammar(card, {"pos": pos, "lang": src_lang})
     generate_image_prompt(card)
 
     return card
