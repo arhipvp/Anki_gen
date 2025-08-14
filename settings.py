@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     GENAPI_MAX_POLLS: int = Field(20, env="GENAPI_MAX_POLLS")
     GENAPI_TIMEOUT: float = Field(60.0, env="GENAPI_TIMEOUT")
 
+    MIDAS_URL: str = Field(
+        "https://gen-api.ru/model/midas/api", env="MIDAS_URL"
+    )
+    MIDAS_API_KEY: Optional[str] = Field(None, env="MIDAS_API_KEY")
+    MIDAS_TIMEOUT: float = Field(60.0, env="MIDAS_TIMEOUT")
+
     ANKI_CONNECT_URL: str = Field(
         "http://localhost:8765", env="ANKI_CONNECT_URL"
     )

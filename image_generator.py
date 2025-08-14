@@ -68,6 +68,11 @@ GENAPI_POLL_DELAY = _to_float("GENAPI_POLL_DELAY", 1.0)
 GENAPI_MAX_POLLS = _to_int("GENAPI_MAX_POLLS", 60)
 GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
 
+# Midas API
+MIDAS_URL = _conf("MIDAS_URL", "https://gen-api.ru/model/midas/api")
+MIDAS_API_KEY = _conf("MIDAS_API_KEY", None)
+MIDAS_TIMEOUT = _to_float("MIDAS_TIMEOUT", 60.0)
+
 @dataclass
 class ImageResult:
     """Result of an image generation request."""
@@ -175,6 +180,58 @@ def generate_with_genapi(prompt: str) -> ImageResult:
         return ImageResult(None, str(exc))
 
 
+def generate_with_midas(prompt: str) -> ImageResult:
+    """Generate an image using the Midas API."""
+    headers = {}
+    if MIDAS_API_KEY:
+        headers["Authorization"] = f"Bearer {MIDAS_API_KEY}"
+    payload = {"prompt": prompt}
+    try:
+        logger.debug("Requesting Midas API: %s payload=%s", MIDAS_URL, json.dumps(payload, ensure_ascii=False))
+        resp = requests.post(MIDAS_URL, json=payload, headers=headers, timeout=MIDAS_TIMEOUT)
+        resp.raise_for_status()
+        try:
+            data = resp.json()
+        except Exception:
+            logger.error("Failed to decode Midas JSON: %s", resp.text)
+            return ImageResult(None, "Invalid JSON")
+
+        image_url = None
+        if isinstance(data, list) and data:
+            image_url = data[0]
+        elif isinstance(data, dict):
+            if isinstance(data.get("images"), list) and data["images"]:
+                image_url = data["images"][0]
+            elif isinstance(data.get("image"), str):
+                image_url = data["image"]
+            elif isinstance(data.get("url"), str):
+                image_url = data["url"]
+            elif isinstance(data.get("result"), list) and data["result"]:
+                image_url = data["result"][0]
+            elif isinstance(data.get("result"), str):
+                image_url = data["result"]
+
+        if not image_url:
+            logger.error("Unexpected Midas response: %s", data)
+            return ImageResult(None, "No image URL")
+
+        logger.info("Midas image URL: %s", image_url)
+        logger.debug("Downloading image from %s", image_url)
+        img_resp = requests.get(image_url, timeout=MIDAS_TIMEOUT)
+        img_resp.raise_for_status()
+        ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
+        filename = _sanitize(prompt) + ext
+        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+        path = ANKI_MEDIA_DIR / filename
+        with open(path, "wb") as f:
+            f.write(img_resp.content)
+        logger.info("Midas image saved to %s", path)
+        return ImageResult(str(path))
+    except Exception as exc:
+        logger.error("Midas image generation failed: %s", exc)
+        return ImageResult(None, str(exc))
+
+
 def generate_with_pollinations(prompt: str) -> ImageResult:
     """Generate an image using the Pollinations service."""
     try:
@@ -210,6 +267,8 @@ def generate_image(prompt: str) -> ImageResult:
 
     if provider == "pollinations":
         result = generate_with_pollinations(prompt)
+    elif provider == "midas":
+        result = generate_with_midas(prompt)
     else:
         result = generate_with_genapi(prompt)
 

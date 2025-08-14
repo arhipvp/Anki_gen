@@ -61,6 +61,21 @@ def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
     assert res.path is not None
 
 
+def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
+    def fake_post(url, json=None, headers=None, timeout=None):
+        return DummyPost({'image': 'http://x'})
+
+    def fake_get(url, timeout=None):
+        return DummyGet()
+
+    monkeypatch.setattr(image_generator.requests, 'post', fake_post)
+    monkeypatch.setattr(image_generator.requests, 'get', fake_get)
+    monkeypatch.setattr(image_generator, 'ANKI_MEDIA_DIR', tmp_path)
+
+    res = image_generator.generate_with_midas('prompt')
+    assert res.path is not None
+
+
 def test_generate_image_provider(monkeypatch, tmp_path):
     def fake_genapi(prompt):
         return image_generator.ImageResult(str(tmp_path / 'g.png'))
@@ -68,8 +83,12 @@ def test_generate_image_provider(monkeypatch, tmp_path):
     def fake_poll(prompt):
         return image_generator.ImageResult(str(tmp_path / 'p.png'))
 
+    def fake_midas(prompt):
+        return image_generator.ImageResult(str(tmp_path / 'm.png'))
+
     monkeypatch.setattr(image_generator, 'generate_with_genapi', fake_genapi)
     monkeypatch.setattr(image_generator, 'generate_with_pollinations', fake_poll)
+    monkeypatch.setattr(image_generator, 'generate_with_midas', fake_midas)
     monkeypatch.setattr(image_generator, 'ENABLE', True)
 
     monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'genapi')
@@ -79,6 +98,10 @@ def test_generate_image_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'pollinations')
     res = image_generator.generate_image('word')
     assert res.path.endswith('p.png')
+
+    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'midas')
+    res = image_generator.generate_image('word')
+    assert res.path.endswith('m.png')
 
 
 def test_generate_image_for_word_delegates(monkeypatch, tmp_path):

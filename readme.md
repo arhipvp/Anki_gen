@@ -8,7 +8,7 @@ Telegram-бот, который по одному слову (на русско�
 2. Бот генерирует карточку через LLM (GPT)
 3. Бот отправляет красиво отформатированный текст пользователю
 4. Бот отправляет карточку в локальный Anki (через AnkiConnect)
-5. При желании добавляет картинку через GenAPI
+5. При желании добавляет картинку через выбранный API (GenAPI, Midas, Pollinations)
 6. Если картинку создать не получилось, бот предложит сохранить карточку без неё и сообщит причину
 7. Можно отправить фото с подписью. Эта картинка будет добавлена в карточку
 8. Кнопка "Описать картинку" позволяет задать свой промт и получить новое изображение
@@ -56,7 +56,9 @@ GENAPI_STEPS=10
 GENAPI_GUIDANCE_SCALE=5.0
 GENAPI_NUM_IMAGES=1
 GENAPI_TIMEOUT=60        # таймаут запросов к GenAPI (сек)
-IMAGE_GEN_PROVIDER=genapi
+IMAGE_GEN_PROVIDER=genapi  # genapi | midas | pollinations
+MIDAS_URL=https://gen-api.ru/model/midas/api
+#MIDAS_API_KEY=твой_midas_api_key
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
