@@ -39,7 +39,9 @@ def _conf(name: str, default=None):
 
 # GenAPI / провайдеры
 GENAPI_URL = _conf("GENAPI_URL")
-ENABLE = bool(_conf("ENABLE_IMAGE_GENERATION", _env_bool(os.getenv("ENABLE_IMAGE_GENERATION"), True)))
+# флаг включения генерации изображений берём из конфигурации/окружения
+# и корректно интерпретируем строковые значения вроде "false"
+ENABLE = _env_bool(_conf("ENABLE_IMAGE_GENERATION", True), True)
 IMAGE_GEN_PROVIDER = _conf("IMAGE_GEN_PROVIDER", "genapi")
 
 ANKI_MEDIA_DIR = Path(_conf("ANKI_MEDIA_DIR", "anki_media"))
