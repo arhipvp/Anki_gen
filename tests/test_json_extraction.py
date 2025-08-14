@@ -7,6 +7,7 @@ def test_parse_json_cases():
         ('{"a":1}', {"a": 1}),
         ('```json\n{"b":2}\n```', {"b": 2}),
         ('Here is result:\n{\n "c":3\n}', {"c": 3}),
+        ('[{"front_text": "hi"}]', {"front_text": "hi"}),
     ]
     for raw, expected in cases:
         assert parse_json(raw) == expected
