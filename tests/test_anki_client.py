@@ -1,3 +1,8 @@
+import os
+
+os.environ.setdefault("OPENROUTER_API_KEY", "test")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
+
 import anki_client
 from requests import exceptions
 

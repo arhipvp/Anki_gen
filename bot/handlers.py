@@ -190,6 +190,7 @@ async def process_word(
     """Generate a card for ``word`` and show action buttons."""
     word = word.strip()
     logger.info("Processing word: %s", word)
+    context.user_data.pop("awaiting_image_prompt", None)
     _ = image_path
 
     lang, is_phrase = detect_language_and_phrase(word)
@@ -244,6 +245,20 @@ async def process_word(
             )
             return
 
+    img_path_used = None
+    if image_path:
+        card = attach_image(card, word, lang, image_path)
+        img_path_used = card.pop("_img_path", None)
+        card.pop("_img_error", None)
+        if img_path_used:
+            context.user_data["image_path"] = img_path_used
+        else:
+            context.user_data.pop("image_path", None)
+        context.user_data.pop("img_error", None)
+    else:
+        context.user_data.pop("image_path", None)
+        context.user_data.pop("img_error", None)
+
     context.user_data["generated_card"] = card
     context.user_data["word"] = word
     context.user_data["lang"] = lang
@@ -253,6 +268,7 @@ async def process_word(
         update.message,
         card,
         reply_markup,
+        img_path_used,
     )
 
 
@@ -270,7 +286,6 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await update.message.reply_text("✅ Сохранено")
         return
     if context.user_data.get("awaiting_image_prompt"):
-        context.user_data.pop("awaiting_image_prompt", None)
         if not ENABLE_IMAGES:
             await update.message.reply_text(
                 "\u26a0\ufe0f Генерация изображений отключена"
@@ -303,6 +318,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if img_path:
             context.user_data["image_path"] = img_path
         context.user_data.pop("img_error", None)
+        context.user_data["awaiting_image_prompt"] = True
         reply_markup = build_card_keyboard(False)
         await send_card_message(
             update.message,
@@ -347,6 +363,7 @@ async def handle_card_action(
         query.data,
     )
     await query.answer()
+    context.user_data.pop("awaiting_image_prompt", None)
     action = query.data
     card = context.user_data.get("generated_card")
 

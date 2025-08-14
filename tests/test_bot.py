@@ -159,6 +159,78 @@ async def test_process_word_maps_fields(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_process_word_uses_image_path(monkeypatch, tmp_path):
+    async def fake_build_card(word, lang, is_phrase):
+        return {"Front": word, "Back": "b", "Image": ""}
+
+    sent: dict[str, str | dict] = {}
+
+    async def fake_send_card_message(target, card, reply_markup, image_path=None, error=None):
+        sent["image_path"] = image_path
+        sent["card"] = card
+
+    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_build_card)
+    monkeypatch.setattr(bot.handlers, "send_card_message", fake_send_card_message)
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+
+    img = tmp_path / "img.png"
+    img.write_text("x")
+
+    update = DummyUpdate()
+    context = DummyContext()
+
+    await bot.process_word("test", update, context, image_path=str(img))
+
+    assert sent["image_path"] == str(img)
+    assert context.user_data["image_path"] == str(img)
+    assert context.user_data["generated_card"]["Image"] == str(img)
+
+
+@pytest.mark.asyncio
+async def test_handle_word_multiple_image_prompts(monkeypatch, tmp_path):
+    from image_generator import ImageResult
+
+    calls: list[str] = []
+
+    def fake_generate_image(prompt: str) -> ImageResult:
+        img = tmp_path / f"{len(calls)}.png"
+        img.write_text("x")
+        calls.append(prompt)
+        return ImageResult(str(img))
+
+    async def fake_send_card_message(target, card, reply_markup, image_path=None, error=None):
+        return
+
+    async def fake_process_word(word, update, context, image_path=None):
+        raise AssertionError("process_word should not be called")
+
+    monkeypatch.setattr(bot.handlers, "generate_image", fake_generate_image)
+    monkeypatch.setattr(bot.handlers, "send_card_message", fake_send_card_message)
+    monkeypatch.setattr(bot.handlers, "process_word", fake_process_word)
+    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", True)
+
+    context = DummyContext()
+    context.user_data["generated_card"] = {"Front": "f", "Back": "b"}
+    context.user_data["awaiting_image_prompt"] = True
+
+    user = type("U", (), {"id": 1})()
+
+    update1 = DummyUpdate()
+    update1.message.text = "первый"
+    update1.effective_user = user
+    await bot.handle_word(update1, context)
+    assert context.user_data["awaiting_image_prompt"]
+
+    update2 = DummyUpdate()
+    update2.message.text = "второй"
+    update2.effective_user = user
+    await bot.handle_word(update2, context)
+
+    assert calls == ["первый", "второй"]
+
+
+@pytest.mark.asyncio
 async def test_send_card_message_sanitizes_html(monkeypatch):
     monkeypatch.setattr(
         bot,
