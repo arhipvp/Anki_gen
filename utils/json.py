@@ -16,6 +16,7 @@ def parse_json(raw: str) -> Dict[str, Any]:
     """Extract and parse the first JSON object found in ``raw``.
 
     Strips code fences like ```json and uses several fallbacks.
+    If the parsed JSON is a list, the first dictionary item is returned.
     Raises ``JSONParseError`` if no JSON object can be parsed.
     """
     if not raw or not raw.strip():
@@ -24,8 +25,17 @@ def parse_json(raw: str) -> Dict[str, Any]:
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL).strip()
 
     try:
-        return json.loads(text, strict=False)
-    except json.JSONDecodeError:
+        obj = json.loads(text, strict=False)
+        if isinstance(obj, dict):
+            return obj
+        if isinstance(obj, list):
+            for item in obj:
+                if isinstance(item, dict):
+                    logger.warning("Parsed first object from list response")
+                    return item
+            raise JSONParseError("No JSON object in list")
+        raise JSONParseError("JSON is not an object")
+    except (json.JSONDecodeError, JSONParseError):
         pass
 
     try:
