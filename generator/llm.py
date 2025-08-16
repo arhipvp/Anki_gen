@@ -55,11 +55,19 @@ REQUEST_COUNT = 0
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
-with open(ROOT / "group_prompts.json", encoding="utf-8") as f:
-    GROUP_PROMPTS = json.load(f)
+try:
+    with open(ROOT / "group_prompts.json", encoding="utf-8") as f:
+        GROUP_PROMPTS = json.load(f)
+except Exception as exc:  # noqa: BLE001 - log and fallback
+    logger.error("Failed to load group_prompts.json: %s", exc)
+    GROUP_PROMPTS = {}
 
-with open(ROOT / "field_groups.json", encoding="utf-8") as f:
-    FIELD_GROUPS = json.load(f)
+try:
+    with open(ROOT / "field_groups.json", encoding="utf-8") as f:
+        FIELD_GROUPS = json.load(f)
+except Exception as exc:  # noqa: BLE001 - log and fallback
+    logger.error("Failed to load field_groups.json: %s", exc)
+    FIELD_GROUPS = {}
 
 
 class RateLimitException(Exception):

@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+import mimetypes  # may be unused, kept for future use
 
 import asyncio
 import httpx
@@ -27,16 +28,19 @@ try:
 except Exception:
     settings = None  # fallback
 
+
 def _env_bool(val: Optional[str], default: bool = False) -> bool:
     if val is None:
         return default
     return str(val).strip().lower() in {"1", "true", "yes", "y", "on"}
+
 
 def _conf(name: str, default=None):
     """Берём значение из settings.<NAME>, иначе из переменной окружения, иначе default."""
     if settings and hasattr(settings, name):
         return getattr(settings, name)
     return os.getenv(name, default)
+
 
 # GenAPI / провайдеры
 GENAPI_URL = _conf("GENAPI_URL")
@@ -49,17 +53,20 @@ ANKI_MEDIA_DIR = Path(_conf("ANKI_MEDIA_DIR", "anki_media"))
 
 GENAPI_API_KEY = _conf("GENAPI_API_KEY", None)
 
+
 def _to_int(name: str, default: int) -> int:
     try:
         return int(_conf(name, default))
     except Exception:
         return default
 
+
 def _to_float(name: str, default: float) -> float:
     try:
         return float(_conf(name, default))
     except Exception:
         return default
+
 
 GENAPI_WIDTH = _to_int("GENAPI_WIDTH", 1024)
 GENAPI_HEIGHT = _to_int("GENAPI_HEIGHT", 1024)
@@ -75,6 +82,7 @@ GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
 MIDAS_URL = _conf("MIDAS_URL", "https://gen-api.ru/model/midas/api")
 MIDAS_API_KEY = _conf("MIDAS_API_KEY", None)
 MIDAS_TIMEOUT = _to_float("MIDAS_TIMEOUT", 60.0)
+
 
 @dataclass
 class ImageResult:
@@ -125,12 +133,9 @@ async def generate_with_genapi(prompt: str) -> ImageResult:
             if isinstance(data, dict) and "request_id" in data:
                 req_id = data.get("request_id")
                 logger.debug("GenAPI request id: %s", req_id)
-                result = None
                 for _ in range(GENAPI_MAX_POLLS):
                     await asyncio.sleep(GENAPI_POLL_DELAY)
-                    status = await client.get(
-                        f"{GENAPI_STATUS_URL}{req_id}", headers=headers
-                    )
+                    status = await client.get(f"{GENAPI_STATUS_URL}{req_id}", headers=headers)
                     status.raise_for_status()
                     result = status.json()
                     logger.debug("GenAPI poll result: %s", result)
@@ -194,7 +199,9 @@ async def generate_with_midas(prompt: str) -> ImageResult:
     payload = {"prompt": prompt}
     try:
         logger.debug(
-            "Requesting Midas API: %s payload=%s", MIDAS_URL, json.dumps(payload, ensure_ascii=False)
+            "Requesting Midas API: %s payload=%s",
+            MIDAS_URL,
+            json.dumps(payload, ensure_ascii=False)
         )
         async with httpx.AsyncClient(timeout=MIDAS_TIMEOUT) as client:
             resp = await client.post(MIDAS_URL, json=payload, headers=headers)
