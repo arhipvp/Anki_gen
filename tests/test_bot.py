@@ -379,9 +379,19 @@ def test_attach_image_no_auto_generation(monkeypatch):
     assert result["_img_path"] is None
 
 
-def test_build_card_keyboard():
+def test_build_card_keyboard_no_error():
     from telegram import InlineKeyboardMarkup
 
     markup = bot.build_card_keyboard(False)
     assert isinstance(markup, InlineKeyboardMarkup)
     assert len(markup.inline_keyboard) == 3
+    first_row = markup.inline_keyboard[0]
+    assert any(btn.callback_data == "add" for btn in first_row)
+    assert any(btn.callback_data == "regen" for btn in first_row)
+
+
+def test_build_card_keyboard_with_error():
+    markup = bot.build_card_keyboard(True)
+    first_row = markup.inline_keyboard[0]
+    assert all(btn.callback_data != "add" for btn in first_row)
+    assert len(first_row) == 1 and first_row[0].callback_data == "regen"

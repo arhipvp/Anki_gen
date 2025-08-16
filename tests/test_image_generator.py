@@ -11,6 +11,9 @@ class DummyResponse:
     def json(self):
         return self._data
 
+    def raise_for_status(self):
+        pass
+
 
 class DummyGet:
     def __init__(self):
