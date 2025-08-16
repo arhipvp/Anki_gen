@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+import mimetypes
 
 import requests
 from dotenv import load_dotenv
@@ -88,6 +89,31 @@ def _sanitize(word: str) -> str:
     return sanitized[:100]
 
 
+def _download_and_save_image(url: str, prompt: str, timeout: float) -> ImageResult:
+    """Download image from ``url`` and save it using ``prompt`` as filename."""
+    try:
+        logger.debug("Downloading image from %s", url)
+        resp = requests.get(url, timeout=timeout)
+        resp.raise_for_status()
+
+        content_type = resp.headers.get("Content-Type", "")
+        ext = os.path.splitext(url.split("?")[0])[1]
+        if not ext and content_type:
+            ext = mimetypes.guess_extension(content_type.split(";")[0].strip()) or ""
+        if not ext:
+            ext = ".png"
+
+        filename = _sanitize(prompt) + ext
+        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+        path = ANKI_MEDIA_DIR / filename
+        with open(path, "wb") as f:
+            f.write(resp.content)
+        return ImageResult(str(path))
+    except Exception as exc:
+        logger.error("Failed to download/save image from %s: %s", url, exc)
+        return ImageResult(None, str(exc))
+
+
 def generate_with_genapi(prompt: str) -> ImageResult:
     """Generate an image using the GenAPI SDXL Lightning API."""
     if not GENAPI_API_KEY:
@@ -164,19 +190,10 @@ def generate_with_genapi(prompt: str) -> ImageResult:
             return ImageResult(None, "No image URL")
 
         logger.info("GenAPI image URL: %s", image_url)
-
-        logger.debug("Downloading image from %s", image_url)
-        img_resp = requests.get(image_url, timeout=GENAPI_TIMEOUT)
-        img_resp.raise_for_status()
-
-        ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
-        filename = _sanitize(prompt) + ext
-        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-        path = ANKI_MEDIA_DIR / filename
-        with open(path, "wb") as f:
-            f.write(img_resp.content)
-        logger.info("GenAPI image saved to %s", path)
-        return ImageResult(str(path))
+        result = _download_and_save_image(image_url, prompt, GENAPI_TIMEOUT)
+        if result.path:
+            logger.info("GenAPI image saved to %s", result.path)
+        return result
     except Exception as exc:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))
@@ -218,17 +235,10 @@ def generate_with_midas(prompt: str) -> ImageResult:
             return ImageResult(None, "No image URL")
 
         logger.info("Midas image URL: %s", image_url)
-        logger.debug("Downloading image from %s", image_url)
-        img_resp = requests.get(image_url, timeout=MIDAS_TIMEOUT)
-        img_resp.raise_for_status()
-        ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
-        filename = _sanitize(prompt) + ext
-        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-        path = ANKI_MEDIA_DIR / filename
-        with open(path, "wb") as f:
-            f.write(img_resp.content)
-        logger.info("Midas image saved to %s", path)
-        return ImageResult(str(path))
+        result = _download_and_save_image(image_url, prompt, MIDAS_TIMEOUT)
+        if result.path:
+            logger.info("Midas image saved to %s", result.path)
+        return result
     except Exception as exc:
         logger.error("Midas image generation failed: %s", exc)
         return ImageResult(None, str(exc))
@@ -239,16 +249,10 @@ def generate_with_pollinations(prompt: str) -> ImageResult:
     try:
         url = "https://image.pollinations.ai/prompt/" + requests.utils.quote(prompt)
         logger.debug("Polling Pollinations URL %s", url)
-        resp = requests.get(url, timeout=60)
-        resp.raise_for_status()
-        ext = ".jpg"
-        filename = _sanitize(prompt) + ext
-        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-        path = ANKI_MEDIA_DIR / filename
-        with open(path, "wb") as f:
-            f.write(resp.content)
-        logger.info("Pollinations image saved to %s", path)
-        return ImageResult(str(path))
+        result = _download_and_save_image(url, prompt, 60)
+        if result.path:
+            logger.info("Pollinations image saved to %s", result.path)
+        return result
     except Exception as exc:
         logger.error("Pollinations image generation failed: %s", exc)
         return ImageResult(None, str(exc))

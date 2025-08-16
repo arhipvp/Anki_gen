@@ -13,6 +13,7 @@ class DummyGet:
     def __init__(self):
         self.content = b'abc'
         self.status_code = 200
+        self.headers = {}
     def raise_for_status(self):
         pass
 
