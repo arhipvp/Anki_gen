@@ -3,6 +3,7 @@ openai==0.27.8
 python-dotenv
 pydantic>=1.10.0,<2.0.0
 requests
+httpx
 psutil>=5.9.0
 pytest
 pytest-asyncio

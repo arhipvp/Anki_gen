@@ -23,7 +23,11 @@ async def test_autoimg_uses_existing_prompt(monkeypatch):
         def __init__(self):
             self.path = "img.png"
             self.error = None
-    monkeypatch.setattr(handlers, "generate_image", lambda prompt: DummyResult())
+
+    async def fake_generate_image(prompt):
+        return DummyResult()
+
+    monkeypatch.setattr(handlers, "generate_image", fake_generate_image)
     monkeypatch.setattr(handlers, "build_card_keyboard", lambda err: None)
 
     async def fake_send_card_message(*a, **k):
