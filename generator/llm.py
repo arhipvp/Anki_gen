@@ -51,6 +51,17 @@ RETRY_BACKOFF = (getattr(settings, "LLM_RETRY_BACKOFF", None)
 
 REQUEST_COUNT = 0
 
+
+def _ensure_api_key() -> None:
+    """Убедиться, что настроен ключ для OpenAI."""
+    if not openai.api_key:
+        msg = (
+            "OpenAI API key is not configured. "
+            "Set OPENROUTER_API_KEY environment variable or settings.OPENROUTER_API_KEY"
+        )
+        logger.critical(msg)
+        raise RuntimeError(msg)
+
 # --- загрузка вспомогательных файлов ---
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -76,6 +87,7 @@ class RateLimitException(Exception):
 
 def _chat_completion_with_retries(**kwargs):
     """Call OpenAI ChatCompletion with retries and exponential backoff."""
+    _ensure_api_key()
     delay = RETRY_BACKOFF
     for attempt in range(1, MAX_RETRIES + 1):
         try:

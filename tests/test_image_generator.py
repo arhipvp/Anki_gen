@@ -137,6 +137,7 @@ async def test_generate_image_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "ENABLE", True)
 
     monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "genapi")
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
     res = await image_generator.generate_image("word")
     assert res.path.endswith("g.png")
 
@@ -145,6 +146,7 @@ async def test_generate_image_provider(monkeypatch, tmp_path):
     assert res.path.endswith("p.png")
 
     monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "midas")
+    monkeypatch.setattr(image_generator, "MIDAS_API_KEY", "token")
     res = await image_generator.generate_image("word")
     assert res.path.endswith("m.png")
 
