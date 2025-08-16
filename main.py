@@ -38,11 +38,15 @@ except Exception:
                 continue
         return False
 
-    def start_anki_if_needed() -> None:
-        """Start Anki if it's not already running."""
+    def start_anki_if_needed() -> bool:
+        """Start Anki if it's not already running.
+
+        Returns:
+            True if Anki is running or was started successfully, otherwise False.
+        """
         if _is_anki_running():
             logger.info("Anki is already running.")
-            return
+            return True
 
         logger.info("Anki is not running. Attempting to start it...")
         system = platform.system()
@@ -55,12 +59,14 @@ except Exception:
                 anki_path = getattr(settings, "ANKI_BINARY", None) or "anki"
             else:
                 logger.warning("Unsupported OS for auto-starting Anki.")
-                return
+                return False
 
             subprocess.Popen([anki_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             logger.info("Anki started.")
+            return True
         except Exception as e:
             logger.error("Failed to start Anki: %s", e)
+            return False
 logger = logging.getLogger(__name__)
 
 
@@ -78,7 +84,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     setup_logging("DEBUG" if args.debug else None)
-    start_anki_if_needed()
+    if not start_anki_if_needed():
+        logger.warning("Failed to start Anki automatically.")
 
     import nest_asyncio
     nest_asyncio.apply()
