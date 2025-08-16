@@ -162,22 +162,40 @@ def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> di
 
 
 def build_card_keyboard(img_error: bool) -> InlineKeyboardMarkup:
-    """Создать клавиатуру для карточки."""
-    keyboard = [
+    """Создать клавиатуру для карточки.
+
+    Если при генерации изображения произошла ошибка, кнопка
+    ``\u2705 Добавить в Anki`` скрывается, чтобы пользователь мог сначала
+    повторить попытку. В противном случае показываются все кнопки.
+    """
+    keyboard: list[list[InlineKeyboardButton]] = []
+
+    first_row: list[InlineKeyboardButton] = []
+    if not img_error:
+        first_row.append(
+            InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add")
+        )
+    first_row.append(
+        InlineKeyboardButton("\u267b\ufe0f Перегенерировать", callback_data="regen")
+    )
+    keyboard.append(first_row)
+
+    keyboard.append(
         [
-            InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-            InlineKeyboardButton("\u267b\ufe0f Перегенерировать", callback_data="regen"),
-        ],
-        [
-            InlineKeyboardButton("\ud83e\udd16 Сгенерировать автоматически", callback_data="autoimg"),
-            InlineKeyboardButton("\U0001f58a\ufe0f Описать картинку", callback_data="prompt"),
-        ],
+            InlineKeyboardButton(
+                "\ud83e\udd16 Сгенерировать автоматически", callback_data="autoimg"
+            ),
+            InlineKeyboardButton(
+                "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
+            ),
+        ]
+    )
+    keyboard.append(
         [
             InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
             InlineKeyboardButton("\u274e Без картинки", callback_data="noimg"),
-        ],
-    ]
-    _ = img_error  # зарезервировано на будущее
+        ]
+    )
     return InlineKeyboardMarkup(keyboard)
 
 
@@ -263,7 +281,7 @@ async def process_word(
     context.user_data["word"] = word
     context.user_data["lang"] = lang
 
-    reply_markup = build_card_keyboard(False)
+    reply_markup = build_card_keyboard(bool(context.user_data.get("img_error")))
     await send_card_message(
         update.message,
         card,
@@ -319,7 +337,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             context.user_data["image_path"] = img_path
         context.user_data.pop("img_error", None)
         context.user_data["awaiting_image_prompt"] = True
-        reply_markup = build_card_keyboard(False)
+        reply_markup = build_card_keyboard(bool(context.user_data.get("img_error")))
         await send_card_message(
             update.message,
             card,
