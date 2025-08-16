@@ -192,7 +192,7 @@ async def test_handle_word_multiple_image_prompts(monkeypatch, tmp_path):
 
     calls: list[str] = []
 
-    def fake_generate_image(prompt: str) -> ImageResult:
+    async def fake_generate_image(prompt: str) -> ImageResult:
         img = tmp_path / f"{len(calls)}.png"
         img.write_text("x")
         calls.append(prompt)

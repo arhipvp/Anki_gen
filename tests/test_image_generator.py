@@ -1,122 +1,164 @@
+import pytest
 import image_generator
 
-class DummyPost:
-    def __init__(self, data):
+
+class DummyResponse:
+    def __init__(self, data=None, content=b"abc"):
         self._data = data
+        self.content = content
         self.status_code = 200
-    def raise_for_status(self):
-        pass
+
     def json(self):
         return self._data
+
 
 class DummyGet:
     def __init__(self):
         self.content = b'abc'
         self.status_code = 200
         self.headers = {}
+
     def raise_for_status(self):
         pass
 
-def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
-    def fake_post(url, json=None, headers=None, timeout=None):
-        return DummyPost({'images': ['http://x']})
-    def fake_get(url, timeout=None):
-        return DummyGet()
-    monkeypatch.setattr(image_generator.requests, 'post', fake_post)
-    monkeypatch.setattr(image_generator.requests, 'get', fake_get)
-    monkeypatch.setattr(image_generator, 'GENAPI_API_KEY', 'token')
-    monkeypatch.setattr(image_generator, 'ANKI_MEDIA_DIR', tmp_path)
-    res = image_generator.generate_with_genapi('prompt')
+
+@pytest.mark.asyncio
+async def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def post(self, *a, **k):
+            return DummyResponse({"images": ["http://x"]})
+
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc")
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
 
 
-def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
-    def fake_post(url, json=None, headers=None, timeout=None):
-        return DummyPost({'result': ['http://x']})
+@pytest.mark.asyncio
+async def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
 
-    def fake_get(url, timeout=None):
-        return DummyGet()
+        async def __aexit__(self, *exc):
+            pass
 
-    monkeypatch.setattr(image_generator.requests, 'post', fake_post)
-    monkeypatch.setattr(image_generator.requests, 'get', fake_get)
-    monkeypatch.setattr(image_generator, 'GENAPI_API_KEY', 'token')
-    monkeypatch.setattr(image_generator, 'ANKI_MEDIA_DIR', tmp_path)
+        async def post(self, *a, **k):
+            return DummyResponse({"result": ["http://x"]})
 
-    res = image_generator.generate_with_genapi('prompt')
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc")
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
 
 
-def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
-    def fake_post(url, json=None, headers=None, timeout=None):
-        return DummyPost({'full_response': [{'url': 'http://x'}]})
+@pytest.mark.asyncio
+async def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
 
-    def fake_get(url, timeout=None):
-        return DummyGet()
+        async def __aexit__(self, *exc):
+            pass
 
-    monkeypatch.setattr(image_generator.requests, 'post', fake_post)
-    monkeypatch.setattr(image_generator.requests, 'get', fake_get)
-    monkeypatch.setattr(image_generator, 'GENAPI_API_KEY', 'token')
-    monkeypatch.setattr(image_generator, 'ANKI_MEDIA_DIR', tmp_path)
+        async def post(self, *a, **k):
+            return DummyResponse({"full_response": [{"url": "http://x"}]})
 
-    res = image_generator.generate_with_genapi('prompt')
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc")
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
 
 
-def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
-    def fake_post(url, json=None, headers=None, timeout=None):
-        return DummyPost({'image': 'http://x'})
+@pytest.mark.asyncio
+async def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
 
-    def fake_get(url, timeout=None):
-        return DummyGet()
+        async def __aexit__(self, *exc):
+            pass
 
-    monkeypatch.setattr(image_generator.requests, 'post', fake_post)
-    monkeypatch.setattr(image_generator.requests, 'get', fake_get)
-    monkeypatch.setattr(image_generator, 'ANKI_MEDIA_DIR', tmp_path)
+        async def post(self, *a, **k):
+            return DummyResponse({"image": "http://x"})
 
-    res = image_generator.generate_with_midas('prompt')
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc")
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_midas("prompt")
     assert res.path is not None
 
 
-def test_generate_image_provider(monkeypatch, tmp_path):
-    def fake_genapi(prompt):
-        return image_generator.ImageResult(str(tmp_path / 'g.png'))
+@pytest.mark.asyncio
+async def test_generate_image_provider(monkeypatch, tmp_path):
+    async def fake_genapi(prompt):
+        return image_generator.ImageResult(str(tmp_path / "g.png"))
 
-    def fake_poll(prompt):
-        return image_generator.ImageResult(str(tmp_path / 'p.png'))
+    async def fake_poll(prompt):
+        return image_generator.ImageResult(str(tmp_path / "p.png"))
 
-    def fake_midas(prompt):
-        return image_generator.ImageResult(str(tmp_path / 'm.png'))
+    async def fake_midas(prompt):
+        return image_generator.ImageResult(str(tmp_path / "m.png"))
 
-    monkeypatch.setattr(image_generator, 'generate_with_genapi', fake_genapi)
-    monkeypatch.setattr(image_generator, 'generate_with_pollinations', fake_poll)
-    monkeypatch.setattr(image_generator, 'generate_with_midas', fake_midas)
-    monkeypatch.setattr(image_generator, 'ENABLE', True)
+    monkeypatch.setattr(image_generator, "generate_with_genapi", fake_genapi)
+    monkeypatch.setattr(image_generator, "generate_with_pollinations", fake_poll)
+    monkeypatch.setattr(image_generator, "generate_with_midas", fake_midas)
+    monkeypatch.setattr(image_generator, "ENABLE", True)
 
-    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'genapi')
-    res = image_generator.generate_image('word')
-    assert res.path.endswith('g.png')
+    monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "genapi")
+    res = await image_generator.generate_image("word")
+    assert res.path.endswith("g.png")
 
-    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'pollinations')
-    res = image_generator.generate_image('word')
-    assert res.path.endswith('p.png')
+    monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "pollinations")
+    res = await image_generator.generate_image("word")
+    assert res.path.endswith("p.png")
 
-    monkeypatch.setattr(image_generator, 'IMAGE_GEN_PROVIDER', 'midas')
-    res = image_generator.generate_image('word')
-    assert res.path.endswith('m.png')
+    monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "midas")
+    res = await image_generator.generate_image("word")
+    assert res.path.endswith("m.png")
 
 
-def test_generate_image_for_word_delegates(monkeypatch, tmp_path):
+@pytest.mark.asyncio
+async def test_generate_image_for_word_delegates(monkeypatch, tmp_path):
     def fake_generate_image_prompt(word, lang):
-        assert word == 'Haus'
-        assert lang == 'de'
-        return 'a house'
+        assert word == "Haus"
+        assert lang == "de"
+        return "a house"
 
-    def fake_generate_image(prompt):
-        assert prompt == 'a house'
-        return image_generator.ImageResult(str(tmp_path / 'h.png'))
+    async def fake_generate_image(prompt):
+        assert prompt == "a house"
+        return image_generator.ImageResult(str(tmp_path / "h.png"))
 
-    monkeypatch.setattr(image_generator, 'generate_image_prompt', fake_generate_image_prompt)
-    monkeypatch.setattr(image_generator, 'generate_image', fake_generate_image)
+    monkeypatch.setattr(image_generator, "generate_image_prompt", fake_generate_image_prompt)
+    monkeypatch.setattr(image_generator, "generate_image", fake_generate_image)
 
-    res = image_generator.generate_image_for_word('Haus', 'de')
-    assert res.path.endswith('h.png')
+    res = await image_generator.generate_image_for_word("Haus", "de")
+    assert res.path.endswith("h.png")

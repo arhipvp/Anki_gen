@@ -295,7 +295,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not prompt:
             await update.message.reply_text("Опиши картинку текстом")
             return
-        img_result = generate_image(prompt)
+        img_result = await generate_image(prompt)
         img_path = img_result.path
         if not img_path:
             await update.message.reply_text(
@@ -428,7 +428,7 @@ async def handle_card_action(
             logger.info("Regenerating image for '%s' (%s)", word, lang)
             img_prompt = bot_pkg.generate_image_prompt(word, lang)
             logger.debug("Image prompt: %s", img_prompt)
-            img_result = generate_image(img_prompt)
+            img_result = await generate_image(img_prompt)
             logger.debug("Image generation result: %s", img_result)
             img_path = img_result.path
             if img_path:
@@ -503,7 +503,7 @@ async def handle_card_action(
             img_prompt = bot_pkg.generate_image_prompt(word, lang)
             if img_field:
                 card[img_field] = img_prompt
-        img_result = generate_image(img_prompt)
+        img_result = await generate_image(img_prompt)
         img_path = img_result.path
         img_error = img_result.error
         if img_path:
