@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import logging
 import os
@@ -179,6 +180,14 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
     except Exception as exc:
         logger.error("Failed to add note to Anki: %s", exc)
         return False
+
+
+async def async_add_note_to_anki(card: Dict[str, str]) -> bool:
+    """Асинхронная обёртка для ``add_note_to_anki``.
+
+    Выполняет синхронный вызов в отдельном потоке, чтобы не блокировать event loop.
+    """
+    return await asyncio.to_thread(add_note_to_anki, card)
 
 
 def sync_anki() -> bool:

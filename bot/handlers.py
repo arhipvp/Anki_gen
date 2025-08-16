@@ -13,7 +13,7 @@ from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTR
 import bot as bot_pkg
 from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, edit_message as _edit_message
 import anki_client
-from anki_client import add_note_to_anki, store_media_file
+from anki_client import async_add_note_to_anki, store_media_file
 
 logger = logging.getLogger(__name__)
 
@@ -371,7 +371,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if add_note_to_anki(card):
+        if await async_add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка добавлена в Anki")
         else:
             await _edit_message(
@@ -543,7 +543,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if add_note_to_anki(card):
+        if await async_add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка без картинки добавлена в Anki")
         else:
             await _edit_message(query, "\u26a0\ufe0f Не удалось добавить карточку в Anki")
