@@ -2,6 +2,10 @@ import generator.llm as llm
 from utils.json import parse_json
 
 
+# Устанавливаем фиктивный ключ, чтобы функции LLM не падали
+llm.openai.api_key = "test"
+
+
 def test_parse_json_cases():
     cases = [
         ('{"a":1}', {"a": 1}),

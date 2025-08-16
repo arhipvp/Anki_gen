@@ -285,8 +285,14 @@ async def generate_image(prompt: str) -> ImageResult:
     if provider == "pollinations":
         result = await generate_with_pollinations(prompt)
     elif provider == "midas":
+        if not MIDAS_API_KEY:
+            logger.error("MIDAS_API_KEY not configured")
+            return ImageResult(None, "MIDAS key missing")
         result = await generate_with_midas(prompt)
     else:
+        if not GENAPI_API_KEY:
+            logger.error("GENAPI_API_KEY not configured")
+            return ImageResult(None, "GENAPI key missing")
         result = await generate_with_genapi(prompt)
 
     if result.path:
