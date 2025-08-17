@@ -11,7 +11,12 @@ from image_generator import generate_image
 from config import OPTIONAL_FIELD_PATTERNS
 from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTRUCTION
 import bot as bot_pkg
-from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, edit_message as _edit_message
+from .utils import (
+    md_to_html as _md_to_html,
+    sanitize_html as _sanitize_html,
+    edit_message as _edit_message,
+    handle_telegram_errors,
+)
 import anki_client
 from anki_client import async_add_note_to_anki, store_media_file
 
@@ -290,6 +295,7 @@ async def process_word(
     )
 
 
+@handle_telegram_errors
 async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text or ""
     logger.info("handle_word from %s: %s", update.effective_user.id if update.effective_user else "unknown", text)
@@ -351,6 +357,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await process_word(word, update, context)
 
 
+@handle_telegram_errors
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle a photo with a caption used as the word."""
     logger.info("handle_photo from %s", update.effective_user.id if update.effective_user else "unknown")
@@ -371,6 +378,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await process_word(word, update, context, image_path=str(file_path))
 
 
+@handle_telegram_errors
 async def handle_card_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:

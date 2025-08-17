@@ -5,8 +5,10 @@ import anki_client
 from anki_client import refresh_model_fields
 import bot as bot_pkg
 from .constants import ANKI_INSTRUCTION
+from .utils import handle_telegram_errors
 
 
+@handle_telegram_errors
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Стартовое сообщение бота."""
     await update.message.reply_text(
@@ -14,6 +16,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+@handle_telegram_errors
 async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Проверить подключение к Anki и обновить поля модели."""
     if anki_client.check_anki_connect():
@@ -23,6 +26,7 @@ async def check_anki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(ANKI_INSTRUCTION)
 
 
+@handle_telegram_errors
 async def menu_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Отправить список доступных команд."""
     commands = [
