@@ -1,10 +1,14 @@
 import os
 import pytest
 
+
 os.environ.setdefault("OPENROUTER_API_KEY", "test")
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import bot
+from bot.handlers import message as message_handlers
+from bot.handlers import actions as action_handlers
+from bot.handlers import image as image_handlers
 from generator import RateLimitException, ParsingError
 from utils.text import sanitize_html
 
@@ -65,7 +69,7 @@ async def test_process_word_rate_limit(monkeypatch):
     async def fake_builder(word, lang, is_phrase):
         raise RateLimitException("limit")
 
-    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_builder)
+    monkeypatch.setattr(message_handlers, "build_card_for_word", fake_builder)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -81,7 +85,7 @@ async def test_process_word_card_none(monkeypatch):
     async def fake_builder(word, lang, is_phrase):
         raise ParsingError("bad")
 
-    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_builder)
+    monkeypatch.setattr(message_handlers, "build_card_for_word", fake_builder)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -119,8 +123,8 @@ async def test_process_phrase_translation(monkeypatch):
     def fake_build(word):
         raise AssertionError("build_card should not be called for phrases")
 
-    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_translation_card", fake_translate)
-    monkeypatch.setattr(bot.handlers.bot_pkg, "build_card", fake_build)
+    monkeypatch.setattr(message_handlers.bot_pkg, "generate_translation_card", fake_translate)
+    monkeypatch.setattr(message_handlers.bot_pkg, "build_card", fake_build)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -145,9 +149,9 @@ async def test_process_word_maps_fields(monkeypatch):
     fields = ["FrontText", "BackText", "Image", "GrammarTable"]
     monkeypatch.setattr(bot, "build_card", fake_build_card)
     monkeypatch.setattr(bot, "MODEL_FIELDS", fields)
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", fields)
+    monkeypatch.setattr(message_handlers, "MODEL_FIELDS", fields)
     monkeypatch.setattr(bot, "ENABLE_IMAGES", False)
-    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", False)
+    monkeypatch.setattr(message_handlers, "ENABLE_IMAGES", False)
 
     update = DummyUpdate()
     context = DummyContext()
@@ -169,9 +173,9 @@ async def test_process_word_uses_image_path(monkeypatch, tmp_path):
         sent["image_path"] = image_path
         sent["card"] = card
 
-    monkeypatch.setattr(bot.handlers, "build_card_for_word", fake_build_card)
-    monkeypatch.setattr(bot.handlers, "send_card_message", fake_send_card_message)
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(message_handlers, "build_card_for_word", fake_build_card)
+    monkeypatch.setattr(message_handlers, "send_card_message", fake_send_card_message)
+    monkeypatch.setattr(image_handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
 
     img = tmp_path / "img.png"
     img.write_text("x")
@@ -204,11 +208,11 @@ async def test_handle_word_multiple_image_prompts(monkeypatch, tmp_path):
     async def fake_process_word(word, update, context, image_path=None):
         raise AssertionError("process_word should not be called")
 
-    monkeypatch.setattr(bot.handlers, "generate_image", fake_generate_image)
-    monkeypatch.setattr(bot.handlers, "send_card_message", fake_send_card_message)
-    monkeypatch.setattr(bot.handlers, "process_word", fake_process_word)
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
-    monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", True)
+    monkeypatch.setattr(message_handlers, "generate_image", fake_generate_image)
+    monkeypatch.setattr(message_handlers, "send_card_message", fake_send_card_message)
+    monkeypatch.setattr(message_handlers, "process_word", fake_process_word)
+    monkeypatch.setattr(message_handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(message_handlers, "ENABLE_IMAGES", True)
 
     context = DummyContext()
     context.user_data["generated_card"] = {"Front": "f", "Back": "b"}
@@ -245,7 +249,7 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
         ],
     )
     monkeypatch.setattr(
-        bot.handlers,
+        message_handlers,
         "MODEL_FIELDS",
         [
             "word",
@@ -278,7 +282,7 @@ async def test_send_card_message_with_image(monkeypatch, tmp_path):
         ["word", "translation", "Image"],
     )
     monkeypatch.setattr(
-        bot.handlers,
+        message_handlers,
         "MODEL_FIELDS",
         ["word", "translation", "Image"],
     )
@@ -325,7 +329,7 @@ def test_clean_caption():
 
 
 def test_detect_language_and_phrase(monkeypatch):
-    monkeypatch.setattr(bot.handlers, "LANGS", ["de", "ru"])
+    monkeypatch.setattr(message_handlers, "LANGS", ["de", "ru"])
     lang, is_phrase = bot.detect_language_and_phrase("word")
     assert lang == "de" and not is_phrase
     lang2, is_phrase2 = bot.detect_language_and_phrase("это просто тест")
@@ -337,7 +341,7 @@ async def test_build_card_for_word_phrase(monkeypatch):
     def fake_translate(text, src, tgt):
         return {"Front": text, "Back": "перевод"}
 
-    monkeypatch.setattr(bot.handlers.bot_pkg, "generate_translation_card", fake_translate)
+    monkeypatch.setattr(message_handlers.bot_pkg, "generate_translation_card", fake_translate)
     card = await bot.build_card_for_word("foo bar baz", "ru", True)
     assert card["Front"] == "foo bar baz"
 
@@ -356,14 +360,14 @@ async def test_build_card_for_word_word(monkeypatch):
             grammar_table="",
         )
 
-    monkeypatch.setattr(bot.handlers.bot_pkg, "build_card", fake_build_card)
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image", "Grammar"])
+    monkeypatch.setattr(message_handlers.bot_pkg, "build_card", fake_build_card)
+    monkeypatch.setattr(message_handlers, "MODEL_FIELDS", ["Front", "Back", "Image", "Grammar"])
     card = await bot.build_card_for_word("w", "de", False)
     assert card["Image"] == "img" and card["Front"] == "one two three **front** four"
 
 
 def test_attach_image_with_user_path(monkeypatch):
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(image_handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
     card = {"Front": "f", "Back": "b"}
     result = bot.attach_image(card, "w", "de", "user.png")
     assert result["Image"] == "user.png"
@@ -372,7 +376,7 @@ def test_attach_image_with_user_path(monkeypatch):
 
 
 def test_attach_image_no_auto_generation(monkeypatch):
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(image_handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
     card = {"Front": "f", "Back": "b"}
     result = bot.attach_image(card, "w", "de", None)
     assert "Image" not in result

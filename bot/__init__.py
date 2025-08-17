@@ -47,17 +47,16 @@ from .admin import (
     SAVED,
 )
 
-from .handlers import (
+from .handlers.message import (
     send_card_message,
     process_word,
     handle_word,
     handle_photo,
-    handle_card_action,
     detect_language_and_phrase,
     build_card_for_word,
-    attach_image,
-    build_card_keyboard,
 )
+from .handlers.image import attach_image
+from .handlers.actions import build_card_keyboard, handle_card_action
 
 from .app import run_bot, main
 
