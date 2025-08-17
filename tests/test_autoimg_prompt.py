@@ -47,8 +47,11 @@ async def test_autoimg_uses_existing_prompt(monkeypatch):
         async def delete_message(self):
             pass
     update = types.SimpleNamespace(callback_query=DummyQuery(), effective_user=types.SimpleNamespace(id=1))
-    context = types.SimpleNamespace(user_data={"generated_card": {"Image": "old prompt"}, "word": "hob", "lang": "de"})
+    from anki_gen.card import Card
+
+    context = types.SimpleNamespace(user_data={"generated_card": Card(word="hob", image_prompt="old prompt"), "word": "hob", "lang": "de"})
 
     await handlers.handle_card_action(update, context)
     assert called is False
-    assert context.user_data["generated_card"]["Image"] == "img.png"
+    assert context.user_data["image_path"] == "img.png"
+    assert context.user_data["generated_card"].image_prompt == "old prompt"

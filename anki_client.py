@@ -12,6 +12,7 @@ from anki_launcher import start_anki_if_needed
 
 from settings import settings
 from utils.text import md_to_html
+from anki_gen.card import Card
 
 load_dotenv()
 
@@ -103,6 +104,33 @@ def get_model_fields() -> List[str]:
     return MODEL_FIELDS
 
 
+def card_to_anki_fields(card: Card, image_path: str | None = None, model_fields: List[str] | None = None) -> Dict[str, str]:
+    """Map a :class:`Card` to the current Anki model field layout."""
+    if model_fields is None:
+        model_fields = MODEL_FIELDS
+
+    front_field = model_fields[0] if model_fields else "Front"
+    back_field = model_fields[1] if len(model_fields) > 1 else front_field
+    image_field = next(
+        (f for f in model_fields if f.lower() in ("image", "picture", "img")),
+        None,
+    )
+    grammar_field = next(
+        (f for f in model_fields if "gram" in f.lower()),
+        None,
+    )
+
+    fields: Dict[str, str] = {
+        front_field: card.front_text,
+        back_field: card.back_text,
+    }
+    if image_field:
+        fields[image_field] = image_path or card.image_prompt
+    if grammar_field:
+        fields[grammar_field] = card.grammar_table
+    return fields
+
+
 def store_media_file(path: str) -> bool:
     """Upload a local file to Anki's media collection."""
     filename = os.path.basename(path)
@@ -131,7 +159,7 @@ def store_media_file(path: str) -> bool:
         return False
 
 
-def add_note_to_anki(card: Dict[str, str]) -> bool:
+def add_note_to_anki(card: Card, image_path: str | None = None) -> bool:
     """Add a new note to Anki via AnkiConnect."""
 
     if not ensure_anki_running():
@@ -141,8 +169,9 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
     deck_name = settings.ANKI_DECK_NAME
 
     fields = {}
+    mapped = card_to_anki_fields(card, image_path)
     for name in MODEL_FIELDS:
-        value = card.get(name, "")
+        value = mapped.get(name, "")
         if name.lower() in {"image", "picture", "img"} and value:
             if os.path.isfile(value):
                 if store_media_file(value):
@@ -182,12 +211,12 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         return False
 
 
-async def async_add_note_to_anki(card: Dict[str, str]) -> bool:
+async def async_add_note_to_anki(card: Card, image_path: str | None = None) -> bool:
     """Асинхронная обёртка для ``add_note_to_anki``.
 
     Выполняет синхронный вызов в отдельном потоке, чтобы не блокировать event loop.
     """
-    return await asyncio.to_thread(add_note_to_anki, card)
+    return await asyncio.to_thread(add_note_to_anki, card, image_path)
 
 
 def sync_anki() -> bool:

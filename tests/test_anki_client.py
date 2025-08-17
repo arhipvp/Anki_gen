@@ -5,6 +5,7 @@ os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import anki_client
 from requests import exceptions
+from anki_gen.card import Card
 
 
 class DummyResp:
@@ -62,7 +63,12 @@ def test_add_note_to_anki_ensure_fail(monkeypatch):
         return DummyResp({"result": 1, "error": None})
 
     monkeypatch.setattr(anki_client.requests, "post", fake_post)
-    assert anki_client.add_note_to_anki({"Front": "f", "Back": "b"}) is False
+    card = Card(
+        word="w",
+        front_text="one two three **word** four",
+        back_text="один два **перевод** три четыре",
+    )
+    assert anki_client.add_note_to_anki(card) is False
     assert not called["post"]
 
 
@@ -73,7 +79,12 @@ def test_add_note_to_anki_error_response(monkeypatch):
         return DummyResp({"error": "bad"})
 
     monkeypatch.setattr(anki_client.requests, "post", fake_post)
-    assert anki_client.add_note_to_anki({"Front": "f", "Back": "b"}) is False
+    card = Card(
+        word="w",
+        front_text="one two three **word** four",
+        back_text="один два **перевод** три четыре",
+    )
+    assert anki_client.add_note_to_anki(card) is False
 
 
 def test_add_note_to_anki_success(monkeypatch):
@@ -91,7 +102,12 @@ def test_add_note_to_anki_success(monkeypatch):
 
     monkeypatch.setattr(anki_client.requests, "post", fake_post)
     monkeypatch.setattr(anki_client, "sync_anki", fake_sync)
-    assert anki_client.add_note_to_anki({"Front": "f", "Back": "b"}) is True
+    card = Card(
+        word="w",
+        front_text="one two three **word** four",
+        back_text="один два **перевод** три четыре",
+    )
+    assert anki_client.add_note_to_anki(card) is True
     assert called["sync"]
 
 

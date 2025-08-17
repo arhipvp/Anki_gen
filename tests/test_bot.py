@@ -127,7 +127,7 @@ async def test_process_phrase_translation(monkeypatch):
 
     await bot.process_word("это просто тестовая фраза", update, context)
 
-    assert context.user_data["generated_card"]["Front"] == "это просто тестовая фраза"
+    assert context.user_data["generated_card"].front_text == "это просто тестовая фраза"
 
 
 @pytest.mark.asyncio
@@ -155,13 +155,22 @@ async def test_process_word_maps_fields(monkeypatch):
     await bot.process_word("word", update, context)
 
     card = context.user_data["generated_card"]
-    assert "FrontText" in card and "BackText" in card
+    assert isinstance(card, Card)
+    assert card.front_text == "one two three **word** four"
+    assert card.back_text == "один два **перевод** три четыре"
 
 
 @pytest.mark.asyncio
 async def test_process_word_uses_image_path(monkeypatch, tmp_path):
+    from anki_gen.card import Card
+
     async def fake_build_card(word, lang, is_phrase):
-        return {"Front": word, "Back": "b", "Image": ""}
+        return Card(
+            word=word,
+            front_text="one two three **front** four",
+            back_text="один два **back** три четыре",
+            image_prompt="",
+        )
 
     sent: dict[str, str | dict] = {}
 
@@ -183,7 +192,7 @@ async def test_process_word_uses_image_path(monkeypatch, tmp_path):
 
     assert sent["image_path"] == str(img)
     assert context.user_data["image_path"] == str(img)
-    assert context.user_data["generated_card"]["Image"] == str(img)
+    assert isinstance(context.user_data["generated_card"], Card)
 
 
 @pytest.mark.asyncio
@@ -211,7 +220,12 @@ async def test_handle_word_multiple_image_prompts(monkeypatch, tmp_path):
     monkeypatch.setattr(bot.handlers, "ENABLE_IMAGES", True)
 
     context = DummyContext()
-    context.user_data["generated_card"] = {"Front": "f", "Back": "b"}
+    from anki_gen.card import Card
+    context.user_data["generated_card"] = Card(
+        word="w",
+        front_text="one two three **front** four",
+        back_text="один два **back** три четыре",
+    )
     context.user_data["awaiting_image_prompt"] = True
 
     user = type("U", (), {"id": 1})()
@@ -257,14 +271,9 @@ async def test_send_card_message_sanitizes_html(monkeypatch):
         ],
     )
     msg = DummyMessage()
-    card = {
-        "word": "front",
-        "translation": "<div>back</div>",
-        "sentence": "",
-        "sentence_translation": "",
-        "grammar_table": "",
-        "image_prompt": "",
-    }
+    from anki_gen.card import Card
+
+    card = Card(word="front", translation="<div>back</div>")
     await bot.send_card_message(msg, card, reply_markup=None)
     assert msg.sent
     assert "<div" not in msg.sent[0]
@@ -285,12 +294,8 @@ async def test_send_card_message_with_image(monkeypatch, tmp_path):
     img = tmp_path / "img.png"
     img.write_bytes(b"test")
     msg = DummyMessage()
-    card = {
-        "word": "front",
-        "translation": "back",
-        "Image": str(img),
-        "_img_prompt": "prompt text",
-    }
+    from anki_gen.card import Card
+    card = Card(word="front", translation="back", image_prompt="prompt text")
     await bot.send_card_message(msg, card, reply_markup=None, image_path=str(img))
     assert msg.photo is not None
     assert "prompt text" in msg.caption
@@ -334,12 +339,15 @@ def test_detect_language_and_phrase(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_build_card_for_word_phrase(monkeypatch):
+    from anki_gen.card import Card
+
     def fake_translate(text, src, tgt):
         return {"Front": text, "Back": "перевод"}
 
     monkeypatch.setattr(bot.handlers.bot_pkg, "generate_translation_card", fake_translate)
     card = await bot.build_card_for_word("foo bar baz", "ru", True)
-    assert card["Front"] == "foo bar baz"
+    assert isinstance(card, Card)
+    assert card.front_text == "foo bar baz"
 
 
 @pytest.mark.asyncio
@@ -357,26 +365,34 @@ async def test_build_card_for_word_word(monkeypatch):
         )
 
     monkeypatch.setattr(bot.handlers.bot_pkg, "build_card", fake_build_card)
-    monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image", "Grammar"])
     card = await bot.build_card_for_word("w", "de", False)
-    assert card["Image"] == "img" and card["Front"] == "one two three **front** four"
+    assert isinstance(card, Card)
+    assert card.image_prompt == "img" and card.front_text == "one two three **front** four"
 
 
 def test_attach_image_with_user_path(monkeypatch):
     monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
-    card = {"Front": "f", "Back": "b"}
-    result = bot.attach_image(card, "w", "de", "user.png")
-    assert result["Image"] == "user.png"
-    assert result["_img_path"] == "user.png"
-    assert result["_img_error"] is None
+    from anki_gen.card import Card
+    card = Card(
+        word="w",
+        front_text="one two three **front** four",
+        back_text="один два **back** три четыре",
+    )
+    card, used, err = bot.attach_image(card, "user.png")
+    assert used == "user.png"
+    assert err is None
 
 
 def test_attach_image_no_auto_generation(monkeypatch):
     monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
-    card = {"Front": "f", "Back": "b"}
-    result = bot.attach_image(card, "w", "de", None)
-    assert "Image" not in result
-    assert result["_img_path"] is None
+    from anki_gen.card import Card
+    card = Card(
+        word="w",
+        front_text="one two three **front** four",
+        back_text="один два **back** три четыре",
+    )
+    card, used, err = bot.attach_image(card, None)
+    assert used is None
 
 
 def test_build_card_keyboard_no_error():
