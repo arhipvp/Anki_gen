@@ -28,11 +28,16 @@ ANKI_MEDIA_DIR = Path(settings.ANKI_MEDIA_DIR)
 
 GENAPI_API_KEY = settings.GENAPI_API_KEY
 
-GENAPI_WIDTH = settings.GENAPI_WIDTH
-GENAPI_HEIGHT = settings.GENAPI_HEIGHT
-GENAPI_STEPS = settings.GENAPI_STEPS
+GENAPI_MODEL = settings.GENAPI_MODEL
+GENAPI_IS_SYNC = settings.GENAPI_IS_SYNC
+GENAPI_IMAGE_SIZE = settings.GENAPI_IMAGE_SIZE
 GENAPI_GUIDANCE_SCALE = settings.GENAPI_GUIDANCE_SCALE
 GENAPI_NUM_IMAGES = settings.GENAPI_NUM_IMAGES
+GENAPI_NEGATIVE_PROMPT = settings.GENAPI_NEGATIVE_PROMPT
+GENAPI_TRANSLATE_INPUT = settings.GENAPI_TRANSLATE_INPUT
+GENAPI_PROMPT_EXPANSION = settings.GENAPI_PROMPT_EXPANSION
+GENAPI_NUM_INFERENCE_STEPS = settings.GENAPI_NUM_INFERENCE_STEPS
+GENAPI_ENABLE_SAFETY_CHECKER = settings.GENAPI_ENABLE_SAFETY_CHECKER
 GENAPI_STATUS_URL = settings.GENAPI_STATUS_URL
 GENAPI_POLL_DELAY = settings.GENAPI_POLL_DELAY
 GENAPI_MAX_POLLS = settings.GENAPI_MAX_POLLS
@@ -125,13 +130,17 @@ async def generate_with_genapi(prompt: str, base: Optional[Path] = None) -> Imag
 
     headers = {"Authorization": f"Bearer {GENAPI_API_KEY}"}
     payload = {
+        "model": GENAPI_MODEL,
         "prompt": prompt,
-        "width": GENAPI_WIDTH,
-        "height": GENAPI_HEIGHT,
+        "is_sync": GENAPI_IS_SYNC,
+        "image_size": GENAPI_IMAGE_SIZE,
         "num_images": GENAPI_NUM_IMAGES,
         "guidance_scale": GENAPI_GUIDANCE_SCALE,
-        "steps": GENAPI_STEPS,
-        "translate_input": False,
+        "negative_prompt": GENAPI_NEGATIVE_PROMPT,
+        "translate_input": GENAPI_TRANSLATE_INPUT,
+        "prompt_expansion": GENAPI_PROMPT_EXPANSION,
+        "num_inference_steps": GENAPI_NUM_INFERENCE_STEPS,
+        "enable_safety_checker": GENAPI_ENABLE_SAFETY_CHECKER,
     }
 
     try:
