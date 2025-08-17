@@ -30,11 +30,22 @@ class Settings(BaseSettings):
         "https://gen-api.ru/model/sdxl-lightning/api", env="GENAPI_URL"
     )
     GENAPI_API_KEY: Optional[str] = Field(None, env="GENAPI_API_KEY")
-    GENAPI_WIDTH: int = Field(480, env="GENAPI_WIDTH")
-    GENAPI_HEIGHT: int = Field(480, env="GENAPI_HEIGHT")
-    GENAPI_STEPS: int = Field(10, env="GENAPI_STEPS")
+    GENAPI_MODEL: str = Field("medium", env="GENAPI_MODEL")
+    GENAPI_IS_SYNC: bool = Field(False, env="GENAPI_IS_SYNC")
+    GENAPI_IMAGE_SIZE: str = Field("square_hd", env="GENAPI_IMAGE_SIZE")
     GENAPI_GUIDANCE_SCALE: float = Field(5.0, env="GENAPI_GUIDANCE_SCALE")
     GENAPI_NUM_IMAGES: int = Field(1, env="GENAPI_NUM_IMAGES")
+    GENAPI_NEGATIVE_PROMPT: str = Field(
+        "blur, unfocused, cartoon", env="GENAPI_NEGATIVE_PROMPT"
+    )
+    GENAPI_TRANSLATE_INPUT: bool = Field(False, env="GENAPI_TRANSLATE_INPUT")
+    GENAPI_PROMPT_EXPANSION: bool = Field(False, env="GENAPI_PROMPT_EXPANSION")
+    GENAPI_NUM_INFERENCE_STEPS: int = Field(
+        28, env="GENAPI_NUM_INFERENCE_STEPS"
+    )
+    GENAPI_ENABLE_SAFETY_CHECKER: bool = Field(
+        False, env="GENAPI_ENABLE_SAFETY_CHECKER"
+    )
     GENAPI_STATUS_URL: str = Field(
         "https://api.gen-api.ru/api/v1/request/get/", env="GENAPI_STATUS_URL"
     )
