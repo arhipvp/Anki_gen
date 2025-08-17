@@ -12,76 +12,36 @@ import mimetypes  # may be unused, kept for future use
 import asyncio
 import httpx
 from urllib.parse import quote
-from dotenv import load_dotenv
 
 from generator import generate_image_prompt
+from settings import settings
 
 # --- настройка логгера ---
 logger = logging.getLogger(__name__)
 
 # --- конфиг ---
-load_dotenv()
+GENAPI_URL = settings.GENAPI_URL
+ENABLE = settings.ENABLE_IMAGE_GENERATION
+IMAGE_GEN_PROVIDER = settings.IMAGE_GEN_PROVIDER
 
-# Пытаемся импортировать settings (pydantic-конфиг); если его нет — используем .env
-try:
-    from settings import settings  # type: ignore
-except Exception:
-    settings = None  # fallback
+ANKI_MEDIA_DIR = Path(settings.ANKI_MEDIA_DIR)
 
+GENAPI_API_KEY = settings.GENAPI_API_KEY
 
-def _env_bool(val: Optional[str], default: bool = False) -> bool:
-    if val is None:
-        return default
-    return str(val).strip().lower() in {"1", "true", "yes", "y", "on"}
-
-
-def _conf(name: str, default=None):
-    """Берём значение из settings.<NAME>, иначе из переменной окружения, иначе default."""
-    if settings and hasattr(settings, name):
-        return getattr(settings, name)
-    return os.getenv(name, default)
-
-
-# GenAPI / провайдеры
-GENAPI_URL = _conf("GENAPI_URL")
-# флаг включения генерации изображений берём из конфигурации/окружения
-# и корректно интерпретируем строковые значения вроде "false"
-ENABLE = _env_bool(_conf("ENABLE_IMAGE_GENERATION", True), True)
-IMAGE_GEN_PROVIDER = _conf("IMAGE_GEN_PROVIDER", "genapi")
-
-ANKI_MEDIA_DIR = Path(_conf("ANKI_MEDIA_DIR", "anki_media"))
-
-GENAPI_API_KEY = _conf("GENAPI_API_KEY", None)
-
-
-def _to_int(name: str, default: int) -> int:
-    try:
-        return int(_conf(name, default))
-    except Exception:
-        return default
-
-
-def _to_float(name: str, default: float) -> float:
-    try:
-        return float(_conf(name, default))
-    except Exception:
-        return default
-
-
-GENAPI_WIDTH = _to_int("GENAPI_WIDTH", 1024)
-GENAPI_HEIGHT = _to_int("GENAPI_HEIGHT", 1024)
-GENAPI_STEPS = _to_int("GENAPI_STEPS", 20)
-GENAPI_GUIDANCE_SCALE = _to_float("GENAPI_GUIDANCE_SCALE", 5.0)
-GENAPI_NUM_IMAGES = _to_int("GENAPI_NUM_IMAGES", 1)
-GENAPI_STATUS_URL = _conf("GENAPI_STATUS_URL", "")
-GENAPI_POLL_DELAY = _to_float("GENAPI_POLL_DELAY", 1.0)
-GENAPI_MAX_POLLS = _to_int("GENAPI_MAX_POLLS", 60)
-GENAPI_TIMEOUT = _to_float("GENAPI_TIMEOUT", 60.0)
+GENAPI_WIDTH = settings.GENAPI_WIDTH
+GENAPI_HEIGHT = settings.GENAPI_HEIGHT
+GENAPI_STEPS = settings.GENAPI_STEPS
+GENAPI_GUIDANCE_SCALE = settings.GENAPI_GUIDANCE_SCALE
+GENAPI_NUM_IMAGES = settings.GENAPI_NUM_IMAGES
+GENAPI_STATUS_URL = settings.GENAPI_STATUS_URL
+GENAPI_POLL_DELAY = settings.GENAPI_POLL_DELAY
+GENAPI_MAX_POLLS = settings.GENAPI_MAX_POLLS
+GENAPI_TIMEOUT = settings.GENAPI_TIMEOUT
 
 # Midas API
-MIDAS_URL = _conf("MIDAS_URL", "https://gen-api.ru/model/midas/api")
-MIDAS_API_KEY = _conf("MIDAS_API_KEY", None)
-MIDAS_TIMEOUT = _to_float("MIDAS_TIMEOUT", 60.0)
+MIDAS_URL = settings.MIDAS_URL
+MIDAS_API_KEY = settings.MIDAS_API_KEY
+MIDAS_TIMEOUT = settings.MIDAS_TIMEOUT
 
 
 @dataclass
