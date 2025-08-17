@@ -1,12 +1,19 @@
+import os
 import pytest
+from pathlib import Path
+
+os.environ.setdefault("OPENROUTER_API_KEY", "dummy")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "dummy")
+
 import image_generator
 
 
 class DummyResponse:
-    def __init__(self, data=None, content=b"abc"):
+    def __init__(self, data=None, content=b"abc", headers=None):
         self._data = data
         self.content = content
         self.status_code = 200
+        self.headers = headers or {}
 
     def json(self):
         return self._data
@@ -167,3 +174,15 @@ async def test_generate_image_for_word_delegates(monkeypatch, tmp_path):
 
     res = await image_generator.generate_image_for_word("Haus", "de")
     assert res.path.endswith("h.png")
+
+
+@pytest.mark.asyncio
+async def test_download_and_save(monkeypatch, tmp_path):
+    class DummyClient:
+        async def get(self, url):
+            return DummyResponse(content=b"img", headers={"Content-Type": "image/jpeg"})
+
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    path = await image_generator._download_and_save(DummyClient(), "http://x", "Prömpt")
+    assert path.endswith(".jpg")
+    assert Path(path).exists()

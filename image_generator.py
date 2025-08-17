@@ -97,6 +97,23 @@ def _sanitize(word: str) -> str:
     return sanitized[:100]
 
 
+async def _download_and_save(client: httpx.AsyncClient, url: str, prompt: str) -> str:
+    """Download ``url`` via ``client`` and save to ANKI media directory."""
+    logger.debug("Downloading image from %s", url)
+    resp = await client.get(url)
+    resp.raise_for_status()
+    ext = os.path.splitext(url.split("?")[0])[1]
+    if not ext:
+        content_type = resp.headers.get("Content-Type", "")
+        ext = mimetypes.guess_extension(content_type.split(";")[0].strip()) or ".png"
+    filename = _sanitize(prompt) + ext
+    ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+    path = ANKI_MEDIA_DIR / filename
+    with open(path, "wb") as f:
+        f.write(resp.content)
+    return str(path)
+
+
 async def generate_with_genapi(prompt: str) -> ImageResult:
     """Generate an image using the GenAPI SDXL Lightning API."""
     if not GENAPI_API_KEY:
@@ -173,19 +190,9 @@ async def generate_with_genapi(prompt: str) -> ImageResult:
                 return ImageResult(None, "No image URL")
 
             logger.info("GenAPI image URL: %s", image_url)
-
-            logger.debug("Downloading image from %s", image_url)
-            img_resp = await client.get(image_url)
-            img_resp.raise_for_status()
-
-            ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
-            filename = _sanitize(prompt) + ext
-            ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-            path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(img_resp.content)
+            path = await _download_and_save(client, image_url, prompt)
             logger.info("GenAPI image saved to %s", path)
-            return ImageResult(str(path))
+            return ImageResult(path)
     except Exception as exc:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))
@@ -232,17 +239,9 @@ async def generate_with_midas(prompt: str) -> ImageResult:
                 return ImageResult(None, "No image URL")
 
             logger.info("Midas image URL: %s", image_url)
-            logger.debug("Downloading image from %s", image_url)
-            img_resp = await client.get(image_url)
-            img_resp.raise_for_status()
-            ext = os.path.splitext(image_url.split("?")[0])[1] or ".png"
-            filename = _sanitize(prompt) + ext
-            ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-            path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(img_resp.content)
+            path = await _download_and_save(client, image_url, prompt)
             logger.info("Midas image saved to %s", path)
-            return ImageResult(str(path))
+            return ImageResult(path)
     except Exception as exc:
         logger.error("Midas image generation failed: %s", exc)
         return ImageResult(None, str(exc))
@@ -254,16 +253,9 @@ async def generate_with_pollinations(prompt: str) -> ImageResult:
         url = "https://image.pollinations.ai/prompt/" + quote(prompt)
         logger.debug("Polling Pollinations URL %s", url)
         async with httpx.AsyncClient(timeout=60) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            ext = ".jpg"
-            filename = _sanitize(prompt) + ext
-            ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-            path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(resp.content)
+            path = await _download_and_save(client, url, prompt)
             logger.info("Pollinations image saved to %s", path)
-            return ImageResult(str(path))
+            return ImageResult(path)
     except Exception as exc:
         logger.error("Pollinations image generation failed: %s", exc)
         return ImageResult(None, str(exc))
