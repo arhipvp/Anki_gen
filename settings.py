@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     OPENROUTER_API_KEY: str = Field(..., env="OPENROUTER_API_KEY")
     TELEGRAM_BOT_TOKEN: str = Field(..., env="TELEGRAM_BOT_TOKEN")
-    LLM_MODEL: str = Field("gpt-3.5-turbo", env="LLM_MODEL")
+    LLM_MODEL: str = Field(..., env="LLM_MODEL")
     OPENROUTER_BASE_URL: str = Field(
         "https://openrouter.ai/api/v1", env="OPENROUTER_BASE_URL"
     )
