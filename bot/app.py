@@ -12,7 +12,8 @@ from telegram.ext import (
 from anki_client import check_anki_connect, refresh_model_fields
 
 from .commands import start, check_anki, menu_cmd
-from .handlers import handle_word, handle_photo, handle_card_action
+from .handlers.message import handle_word, handle_photo
+from .handlers.actions import handle_card_action
 from .admin import (
     list_prompts,
     settings_cmd,
