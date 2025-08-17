@@ -60,6 +60,11 @@ def _cache_base(prompt: str) -> Path:
     return ANKI_MEDIA_DIR / digest
 
 
+def _cache_path(prompt: str) -> Path:
+    """Полный путь к файлу-кэшу с расширением .png для данного промпта."""
+    return _cache_base(prompt).with_suffix(".png")
+
+
 _ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
@@ -109,11 +114,14 @@ async def _download_and_save(client: httpx.AsyncClient, url: str, base: Path) ->
 
 # -------- провайдеры --------
 
-async def generate_with_genapi(prompt: str, base: Path) -> ImageResult:
+async def generate_with_genapi(prompt: str, base: Optional[Path] = None) -> ImageResult:
     """Generate an image using the GenAPI SDXL Lightning API."""
     if not GENAPI_API_KEY:
         logger.error("GENAPI_API_KEY not configured")
         return ImageResult(None, "GENAPI key missing")
+
+    if base is None:
+        base = _cache_base(prompt)
 
     headers = {"Authorization": f"Bearer {GENAPI_API_KEY}"}
     payload = {
@@ -123,6 +131,7 @@ async def generate_with_genapi(prompt: str, base: Path) -> ImageResult:
         "num_images": GENAPI_NUM_IMAGES,
         "guidance_scale": GENAPI_GUIDANCE_SCALE,
         "steps": GENAPI_STEPS,
+        "translate_input": False,
     }
 
     try:
@@ -270,20 +279,21 @@ async def generate_image(prompt: str) -> ImageResult:
         logger.info("Using cached image for prompt: %s", prompt)
         return ImageResult(str(cached))
 
+    cache_path = _cache_path(prompt)
     provider = IMAGE_GEN_PROVIDER
 
     if provider == "pollinations":
-        result = await generate_with_pollinations(prompt, base)
+        result = await generate_with_pollinations(prompt, cache_path)
     elif provider == "midas":
         if not MIDAS_API_KEY:
             logger.error("MIDAS_API_KEY not configured")
             return ImageResult(None, "MIDAS key missing")
-        result = await generate_with_midas(prompt, base)
+        result = await generate_with_midas(prompt, cache_path)
     else:
         if not GENAPI_API_KEY:
             logger.error("GENAPI_API_KEY not configured")
             return ImageResult(None, "GENAPI key missing")
-        result = await generate_with_genapi(prompt, base)
+        result = await generate_with_genapi(prompt, cache_path)
 
     if result.path:
         return result
