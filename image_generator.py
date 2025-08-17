@@ -1,13 +1,13 @@
 """Helpers for generating images via GenAPI."""
 
+import hashlib
 import logging
 import json
 import os
-import re
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
-import mimetypes  # may be unused, kept for future use
+import mimetypes
 
 import asyncio
 import httpx
@@ -51,29 +51,53 @@ class ImageResult:
     error: Optional[str] = None
 
 
-def _sanitize(word: str) -> str:
-    """Return a safe filename fragment derived from ``word``."""
-    sanitized = re.sub(r"[^\w\-]", "_", word.lower())
-    return sanitized[:100]
+# -------- кэширование --------
+
+def _cache_base(prompt: str) -> Path:
+    """Base path (без расширения) для файла-кэша по данному промпту."""
+    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    ANKI_MEDIA_DIR.mkdir(exist_ok=True)
+    return ANKI_MEDIA_DIR / digest
 
 
-async def _download_and_save(client: httpx.AsyncClient, url: str, prompt: str) -> ImageResult:
-    """Download image from ``url`` and save it using ``prompt`` as filename."""
+_ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
+def _find_existing_cache(base: Path) -> Optional[Path]:
+    for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+        p = base.with_suffix(ext)
+        if p.exists():
+            return p
+    return None
+
+
+def _normalize_ext(ext: str) -> str:
+    ext = (ext or "").lower()
+    if ext == ".jpe":  # иногда так возвращает mimetypes
+        ext = ".jpg"
+    if ext not in _ALLOWED_EXTS:
+        ext = ".png"
+    return ext
+
+
+# -------- общие утилиты --------
+
+async def _download_and_save(client: httpx.AsyncClient, url: str, base: Path) -> ImageResult:
+    """Скачать картинку по ``url`` и сохранить в файл на основе ``base`` с корректным расширением."""
     try:
         logger.debug("Downloading image from %s", url)
         resp = await client.get(url)
         resp.raise_for_status()
 
+        # Определяем расширение
         content_type = resp.headers.get("Content-Type", "")
-        ext = os.path.splitext(url.split("?")[0])[1]
-        if not ext and content_type:
+        ext = os.path.splitext(url.split("?", 1)[0])[1]
+        if (not ext) and content_type:
             ext = mimetypes.guess_extension(content_type.split(";")[0].strip()) or ""
-        if not ext:
-            ext = ".png"
+        ext = _normalize_ext(ext)
 
-        filename = _sanitize(prompt) + ext
-        ANKI_MEDIA_DIR.mkdir(exist_ok=True)
-        path = ANKI_MEDIA_DIR / filename
+        path = base.with_suffix(ext)
+        path.parent.mkdir(exist_ok=True)
         with open(path, "wb") as f:
             f.write(resp.content)
         logger.info("Image saved to %s", path)
@@ -83,7 +107,9 @@ async def _download_and_save(client: httpx.AsyncClient, url: str, prompt: str) -
         return ImageResult(None, str(exc))
 
 
-async def generate_with_genapi(prompt: str) -> ImageResult:
+# -------- провайдеры --------
+
+async def generate_with_genapi(prompt: str, base: Path) -> ImageResult:
     """Generate an image using the GenAPI SDXL Lightning API."""
     if not GENAPI_API_KEY:
         logger.error("GENAPI_API_KEY not configured")
@@ -133,6 +159,7 @@ async def generate_with_genapi(prompt: str) -> ImageResult:
                 else:
                     return ImageResult(None, "Timeout")
 
+            # Достаём URL картинки из разных форматов ответа
             image_url = None
             if isinstance(data, list) and data:
                 image_url = data[0]
@@ -159,16 +186,13 @@ async def generate_with_genapi(prompt: str) -> ImageResult:
                 return ImageResult(None, "No image URL")
 
             logger.info("GenAPI image URL: %s", image_url)
-            result = await _download_and_save(client, image_url, prompt)
-            if result.path:
-                logger.info("GenAPI image saved to %s", result.path)
-            return result
+            return await _download_and_save(client, image_url, base)
     except Exception as exc:
         logger.error("GenAPI image generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
 
-async def generate_with_midas(prompt: str) -> ImageResult:
+async def generate_with_midas(prompt: str, base: Path) -> ImageResult:
     """Generate an image using the Midas API."""
     headers = {}
     if MIDAS_API_KEY:
@@ -209,32 +233,28 @@ async def generate_with_midas(prompt: str) -> ImageResult:
                 return ImageResult(None, "No image URL")
 
             logger.info("Midas image URL: %s", image_url)
-            result = await _download_and_save(client, image_url, prompt)
-            if result.path:
-                logger.info("Midas image saved to %s", result.path)
-            return result
+            return await _download_and_save(client, image_url, base)
     except Exception as exc:
         logger.error("Midas image generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
 
-async def generate_with_pollinations(prompt: str) -> ImageResult:
+async def generate_with_pollinations(prompt: str, base: Path) -> ImageResult:
     """Generate an image using the Pollinations service."""
     try:
         url = "https://image.pollinations.ai/prompt/" + quote(prompt)
         logger.debug("Polling Pollinations URL %s", url)
         async with httpx.AsyncClient(timeout=60) as client:
-            result = await _download_and_save(client, url, prompt)
-            if result.path:
-                logger.info("Pollinations image saved to %s", result.path)
-            return result
+            return await _download_and_save(client, url, base)
     except Exception as exc:
         logger.error("Pollinations image generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
 
+# -------- фасад --------
+
 async def generate_image(prompt: str) -> ImageResult:
-    """Generate an image using selected provider."""
+    """Generate an image using selected provider (с кэшированием)."""
     logger.debug("Starting image generation for prompt: %s", prompt)
     if not ENABLE:
         logger.info("Image generation disabled")
@@ -244,20 +264,26 @@ async def generate_image(prompt: str) -> ImageResult:
         logger.error("Empty prompt for image generation")
         return ImageResult(None, "Пустой промт для генерации изображения")
 
+    base = _cache_base(prompt)
+    cached = _find_existing_cache(base)
+    if cached:
+        logger.info("Using cached image for prompt: %s", prompt)
+        return ImageResult(str(cached))
+
     provider = IMAGE_GEN_PROVIDER
 
     if provider == "pollinations":
-        result = await generate_with_pollinations(prompt)
+        result = await generate_with_pollinations(prompt, base)
     elif provider == "midas":
         if not MIDAS_API_KEY:
             logger.error("MIDAS_API_KEY not configured")
             return ImageResult(None, "MIDAS key missing")
-        result = await generate_with_midas(prompt)
+        result = await generate_with_midas(prompt, base)
     else:
         if not GENAPI_API_KEY:
             logger.error("GENAPI_API_KEY not configured")
             return ImageResult(None, "GENAPI key missing")
-        result = await generate_with_genapi(prompt)
+        result = await generate_with_genapi(prompt, base)
 
     if result.path:
         return result

@@ -43,7 +43,8 @@ async def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
     monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
-    res = await image_generator.generate_with_genapi("prompt")
+    path = image_generator._cache_path("prompt")
+    res = await image_generator.generate_with_genapi("prompt", path)
     assert res.path is not None
 
 
@@ -68,7 +69,8 @@ async def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
     monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
-    res = await image_generator.generate_with_genapi("prompt")
+    path = image_generator._cache_path("prompt")
+    res = await image_generator.generate_with_genapi("prompt", path)
     assert res.path is not None
 
 
@@ -93,7 +95,8 @@ async def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
     monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
-    res = await image_generator.generate_with_genapi("prompt")
+    path = image_generator._cache_path("prompt")
+    res = await image_generator.generate_with_genapi("prompt", path)
     assert res.path is not None
 
 
@@ -117,20 +120,26 @@ async def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
 
     monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
-    res = await image_generator.generate_with_midas("prompt")
+    path = image_generator._cache_path("prompt")
+    res = await image_generator.generate_with_midas("prompt", path)
     assert res.path is not None
 
 
 @pytest.mark.asyncio
 async def test_generate_image_provider(monkeypatch, tmp_path):
-    async def fake_genapi(prompt):
-        return image_generator.ImageResult(str(tmp_path / "g.png"))
+    calls = {"genapi": False, "pollinations": False, "midas": False}
 
-    async def fake_poll(prompt):
-        return image_generator.ImageResult(str(tmp_path / "p.png"))
+    async def fake_genapi(prompt, path):
+        calls["genapi"] = True
+        return image_generator.ImageResult(str(path))
 
-    async def fake_midas(prompt):
-        return image_generator.ImageResult(str(tmp_path / "m.png"))
+    async def fake_poll(prompt, path):
+        calls["pollinations"] = True
+        return image_generator.ImageResult(str(path))
+
+    async def fake_midas(prompt, path):
+        calls["midas"] = True
+        return image_generator.ImageResult(str(path))
 
     monkeypatch.setattr(image_generator, "generate_with_genapi", fake_genapi)
     monkeypatch.setattr(image_generator, "generate_with_pollinations", fake_poll)
@@ -139,17 +148,45 @@ async def test_generate_image_provider(monkeypatch, tmp_path):
 
     monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "genapi")
     monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
-    res = await image_generator.generate_image("word")
-    assert res.path.endswith("g.png")
+    res = await image_generator.generate_image("word1")
+    assert calls["genapi"]
+    assert res.path == str(image_generator._cache_path("word1"))
 
+    calls = {"genapi": False, "pollinations": False, "midas": False}
     monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "pollinations")
-    res = await image_generator.generate_image("word")
-    assert res.path.endswith("p.png")
+    res = await image_generator.generate_image("word2")
+    assert calls["pollinations"]
+    assert res.path == str(image_generator._cache_path("word2"))
 
+    calls = {"genapi": False, "pollinations": False, "midas": False}
     monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "midas")
     monkeypatch.setattr(image_generator, "MIDAS_API_KEY", "token")
+    res = await image_generator.generate_image("word3")
+    assert calls["midas"]
+    assert res.path == str(image_generator._cache_path("word3"))
+
+
+@pytest.mark.asyncio
+async def test_generate_image_uses_cache(monkeypatch, tmp_path):
+    called = False
+
+    async def fake_genapi(prompt, path):
+        nonlocal called
+        called = True
+        return image_generator.ImageResult(str(path))
+
+    monkeypatch.setattr(image_generator, "generate_with_genapi", fake_genapi)
+    monkeypatch.setattr(image_generator, "ENABLE", True)
+    monkeypatch.setattr(image_generator, "IMAGE_GEN_PROVIDER", "genapi")
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+
+    cache_path = image_generator._cache_path("word")
+    cache_path.write_bytes(b"img")
+
     res = await image_generator.generate_image("word")
-    assert res.path.endswith("m.png")
+    assert res.path == str(cache_path)
+    assert called is False
 
 
 @pytest.mark.asyncio
