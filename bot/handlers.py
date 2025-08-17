@@ -13,7 +13,7 @@ from . import LANGS, ENABLE_IMAGES, MODEL_FIELDS, RATE_LIMIT_MESSAGE, ANKI_INSTR
 import bot as bot_pkg
 from .utils import md_to_html as _md_to_html, sanitize_html as _sanitize_html, edit_message as _edit_message
 import anki_client
-from anki_client import async_add_note_to_anki, store_media_file
+from anki_client import add_note_to_anki, store_media_file
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ async def build_card_for_word(word: str, lang: str, is_phrase: bool) -> dict | N
     return card
 
 
-def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> dict:
+async def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> dict:
     """Добавить изображение к карточке.
 
     Возвращает обновлённую карточку с техническими полями ``_img_path`` и
@@ -145,7 +145,7 @@ def attach_image(card: dict, word: str, lang: str, image_path: str | None) -> di
             card[img_field] = image_path
         else:
             if os.path.isfile(image_path):
-                store_media_file(image_path)
+                await store_media_file(image_path)
                 img_tag = f'<img src="{os.path.basename(image_path)}" />'
             else:
                 img_tag = f'<img src="{image_path}" />'
@@ -265,7 +265,7 @@ async def process_word(
 
     img_path_used = None
     if image_path:
-        card = attach_image(card, word, lang, image_path)
+        card = await attach_image(card, word, lang, image_path)
         img_path_used = card.pop("_img_path", None)
         card.pop("_img_error", None)
         if img_path_used:
@@ -329,7 +329,7 @@ async def handle_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         if img_field:
             card[img_field] = prompt
-        card = attach_image(card, "", "", img_path)
+        card = await attach_image(card, "", "", img_path)
         img_path = card.pop("_img_path", None)
         card.pop("_img_error", None)
         context.user_data["generated_card"] = card
@@ -389,7 +389,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if await async_add_note_to_anki(card):
+        if await add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка добавлена в Anki")
         else:
             await _edit_message(
@@ -525,7 +525,7 @@ async def handle_card_action(
         img_path = img_result.path
         img_error = img_result.error
         if img_path:
-            card = attach_image(card, word, lang, img_path)
+            card = await attach_image(card, word, lang, img_path)
             img_error = None
             img_path = card.pop("_img_path", None)
             card.pop("_img_error", None)
@@ -561,7 +561,7 @@ async def handle_card_action(
         if not anki_client.anki_available:
             await _edit_message(query, ANKI_INSTRUCTION)
             return
-        if await async_add_note_to_anki(card):
+        if await add_note_to_anki(card):
             await _edit_message(query, "\u2705 Карточка без картинки добавлена в Anki")
         else:
             await _edit_message(query, "\u26a0\ufe0f Не удалось добавить карточку в Anki")

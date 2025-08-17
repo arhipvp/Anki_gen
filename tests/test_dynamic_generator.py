@@ -1,4 +1,5 @@
 import json
+import asyncio
 import generator.llm as llm
 import anki_client
 
@@ -88,11 +89,14 @@ def test_generate_card_integration(monkeypatch):
         return {"image_prompt": "i"}
 
     monkeypatch.setattr(llm, "ask_llm_json", fake_ask)
-    monkeypatch.setattr(anki_client, "add_note_to_anki", lambda card: True)
+    async def fake_add(card):
+        return True
+
+    monkeypatch.setattr(anki_client, "add_note_to_anki", fake_add)
 
     card = llm.generate_card("Apfel", "de")
     fields = llm.card_to_anki_fields(card)
-    assert anki_client.add_note_to_anki(fields)
+    assert asyncio.run(anki_client.add_note_to_anki(fields))
 
 
 def test_generate_card_ru_uses_translation_for_grammar(monkeypatch):

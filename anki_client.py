@@ -2,11 +2,9 @@ import asyncio
 import base64
 import logging
 import os
-import time
 from typing import Dict, List
 
-import requests
-from requests import exceptions as req_exc
+import httpx
 from dotenv import load_dotenv
 from anki_launcher import start_anki_if_needed
 
@@ -27,40 +25,40 @@ ANKI_MODEL_NAME = settings.ANKI_MODEL_NAME
 anki_available: bool = False
 
 
-# Define connectivity check function
-def check_anki_connect() -> bool:
+async def check_anki_connect() -> bool:
     """Check if AnkiConnect is reachable and cache the result."""
     global anki_available
     payload = {"action": "version", "version": 6}
     try:
-        resp = requests.post(ANKI_CONNECT_URL, json=payload, timeout=3)
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(ANKI_CONNECT_URL, json=payload, timeout=3)
         resp.raise_for_status()
         anki_available = True
-        refresh_model_fields()
+        await refresh_model_fields_async()
         return True
-    except (req_exc.ConnectionError, req_exc.Timeout) as exc:
+    except Exception as exc:
         logger.error("Cannot connect to AnkiConnect: %s", exc)
         anki_available = False
         return False
 
 
-def ensure_anki_running(wait_seconds: int = 10) -> bool:
+async def ensure_anki_running(wait_seconds: int = 10) -> bool:
     """Start Anki if it's not running and ensure AnkiConnect is available."""
-    if check_anki_connect():
+    if await check_anki_connect():
         return True
 
     if not start_anki_if_needed():
         return False
 
     for _ in range(wait_seconds):
-        time.sleep(1)
-        if check_anki_connect():
+        await asyncio.sleep(1)
+        if await check_anki_connect():
             return True
     logger.error("Anki did not start within %s seconds", wait_seconds)
     return False
 
 
-def _fetch_model_fields() -> List[str]:
+async def _fetch_model_fields() -> List[str]:
     """Fetch field names for the configured model from AnkiConnect."""
     payload = {
         "action": "modelFieldNames",
@@ -68,7 +66,8 @@ def _fetch_model_fields() -> List[str]:
         "params": {"modelName": ANKI_MODEL_NAME},
     }
     try:
-        response = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        async with httpx.AsyncClient() as client:
+            response = await client.post(ANKI_CONNECT_URL, json=payload, timeout=5)
         response.raise_for_status()
         data = response.json()
         if data.get("error"):
@@ -85,17 +84,22 @@ def _fetch_model_fields() -> List[str]:
         return []
 
 
-MODEL_FIELDS = _fetch_model_fields() or ["Front", "Back"]
+MODEL_FIELDS: List[str] = ["Front", "Back"]
 
 
-def refresh_model_fields() -> List[str]:
+async def refresh_model_fields_async() -> List[str]:
     """Refresh cached field names from AnkiConnect if available."""
     global MODEL_FIELDS
-    fields = _fetch_model_fields()
+    fields = await _fetch_model_fields()
     if fields:
         # mutate in place so references stay valid
         MODEL_FIELDS[:] = fields
     return MODEL_FIELDS
+
+
+def refresh_model_fields() -> List[str]:
+    """Synchronous wrapper for :func:`refresh_model_fields_async`."""
+    return asyncio.run(refresh_model_fields_async())
 
 
 def get_model_fields() -> List[str]:
@@ -103,7 +107,7 @@ def get_model_fields() -> List[str]:
     return MODEL_FIELDS
 
 
-def store_media_file(path: str) -> bool:
+async def store_media_file(path: str) -> bool:
     """Upload a local file to Anki's media collection."""
     filename = os.path.basename(path)
     try:
@@ -118,7 +122,8 @@ def store_media_file(path: str) -> bool:
         "params": {"filename": filename, "data": data_b64},
     }
     try:
-        resp = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(ANKI_CONNECT_URL, json=payload, timeout=5)
         resp.raise_for_status()
         result = resp.json()
         if result.get("error"):
@@ -131,10 +136,10 @@ def store_media_file(path: str) -> bool:
         return False
 
 
-def add_note_to_anki(card: Dict[str, str]) -> bool:
+async def add_note_to_anki(card: Dict[str, str]) -> bool:
     """Add a new note to Anki via AnkiConnect."""
 
-    if not ensure_anki_running():
+    if not await ensure_anki_running():
         logger.error("Anki is not available and could not be started")
         return False
 
@@ -145,7 +150,7 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
         value = card.get(name, "")
         if name.lower() in {"image", "picture", "img"} and value:
             if os.path.isfile(value):
-                if store_media_file(value):
+                if await store_media_file(value):
                     value = f"<img src=\"{os.path.basename(value)}\" />"
                 else:
                     value = ""
@@ -165,7 +170,8 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
     payload = {"action": "addNote", "version": 6, "params": {"note": note}}
 
     try:
-        response = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        async with httpx.AsyncClient() as client:
+            response = await client.post(ANKI_CONNECT_URL, json=payload, timeout=5)
         response.raise_for_status()
         data = response.json()
         if data.get("error"):
@@ -175,29 +181,22 @@ def add_note_to_anki(card: Dict[str, str]) -> bool:
                 data.get("error"),
             )
             return False
-        sync_anki()
+        await sync_anki()
         return True
     except Exception as exc:
         logger.error("Failed to add note to Anki: %s", exc)
         return False
 
 
-async def async_add_note_to_anki(card: Dict[str, str]) -> bool:
-    """Асинхронная обёртка для ``add_note_to_anki``.
-
-    Выполняет синхронный вызов в отдельном потоке, чтобы не блокировать event loop.
-    """
-    return await asyncio.to_thread(add_note_to_anki, card)
-
-
-def sync_anki() -> bool:
+async def sync_anki() -> bool:
     """Synchronize Anki decks via AnkiConnect."""
     if not anki_available:
         logger.warning("AnkiConnect is not available. Skipping sync")
         return False
     payload = {"action": "sync", "version": 6}
     try:
-        response = requests.post(ANKI_CONNECT_URL, json=payload, timeout=5)
+        async with httpx.AsyncClient() as client:
+            response = await client.post(ANKI_CONNECT_URL, json=payload, timeout=5)
         response.raise_for_status()
         data = response.json()
         if data.get("error"):

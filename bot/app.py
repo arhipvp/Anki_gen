@@ -9,7 +9,7 @@ from telegram.ext import (
     ConversationHandler,
     filters,
 )
-from anki_client import check_anki_connect, refresh_model_fields
+from anki_client import check_anki_connect, refresh_model_fields_async
 
 from .commands import start, check_anki, menu_cmd
 from .handlers import handle_word, handle_photo, handle_card_action
@@ -37,8 +37,8 @@ async def run_bot() -> Application:
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
 
-    check_anki_connect()
-    bot_pkg.MODEL_FIELDS = refresh_model_fields() or bot_pkg.MODEL_FIELDS
+    await check_anki_connect()
+    bot_pkg.MODEL_FIELDS = await refresh_model_fields_async() or bot_pkg.MODEL_FIELDS
 
     application = ApplicationBuilder().token(TOKEN).build()
 

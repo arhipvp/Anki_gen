@@ -362,19 +362,21 @@ async def test_build_card_for_word_word(monkeypatch):
     assert card["Image"] == "img" and card["Front"] == "one two three **front** four"
 
 
-def test_attach_image_with_user_path(monkeypatch):
+@pytest.mark.asyncio
+async def test_attach_image_with_user_path(monkeypatch):
     monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
     card = {"Front": "f", "Back": "b"}
-    result = bot.attach_image(card, "w", "de", "user.png")
+    result = await bot.attach_image(card, "w", "de", "user.png")
     assert result["Image"] == "user.png"
     assert result["_img_path"] == "user.png"
     assert result["_img_error"] is None
 
 
-def test_attach_image_no_auto_generation(monkeypatch):
+@pytest.mark.asyncio
+async def test_attach_image_no_auto_generation(monkeypatch):
     monkeypatch.setattr(bot.handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
     card = {"Front": "f", "Back": "b"}
-    result = bot.attach_image(card, "w", "de", None)
+    result = await bot.attach_image(card, "w", "de", None)
     assert "Image" not in result
     assert result["_img_path"] is None
 
