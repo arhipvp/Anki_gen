@@ -1,4 +1,5 @@
 import pytest
+import aiofiles
 import image_generator
 
 
@@ -47,6 +48,8 @@ async def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
     res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
+    async with aiofiles.open(res.path, "rb") as f:
+        assert await f.read() == b"abc"
 
 
 @pytest.mark.asyncio
@@ -71,6 +74,8 @@ async def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
     res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
+    async with aiofiles.open(res.path, "rb") as f:
+        assert await f.read() == b"abc"
 
 
 @pytest.mark.asyncio
@@ -95,6 +100,8 @@ async def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
     res = await image_generator.generate_with_genapi("prompt")
     assert res.path is not None
+    async with aiofiles.open(res.path, "rb") as f:
+        assert await f.read() == b"abc"
 
 
 @pytest.mark.asyncio
@@ -118,6 +125,8 @@ async def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
     monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
     res = await image_generator.generate_with_midas("prompt")
     assert res.path is not None
+    async with aiofiles.open(res.path, "rb") as f:
+        assert await f.read() == b"abc"
 
 
 @pytest.mark.asyncio

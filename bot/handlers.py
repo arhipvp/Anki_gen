@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 import logging
 import asyncio
+import aiofiles
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, constants
 from telegram.ext import ContextTypes
 from bot import RateLimitException, ParsingError
@@ -56,13 +57,14 @@ async def send_card_message(
     if image_path:
         try:
             if os.path.isfile(image_path):
-                with open(image_path, "rb") as img:
-                    await target.reply_photo(
-                        img,
-                        caption=message,
-                        reply_markup=reply_markup,
-                        parse_mode=constants.ParseMode.HTML,
-                    )
+                async with aiofiles.open(image_path, "rb") as img:
+                    data = await img.read()
+                await target.reply_photo(
+                    data,
+                    caption=message,
+                    reply_markup=reply_markup,
+                    parse_mode=constants.ParseMode.HTML,
+                )
             else:
                 await target.reply_photo(
                     image_path,

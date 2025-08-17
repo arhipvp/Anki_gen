@@ -292,7 +292,7 @@ async def test_send_card_message_with_image(monkeypatch, tmp_path):
         "_img_prompt": "prompt text",
     }
     await bot.send_card_message(msg, card, reply_markup=None, image_path=str(img))
-    assert msg.photo is not None
+    assert msg.photo == b"test"
     assert "prompt text" in msg.caption
     assert str(img) not in msg.caption
 

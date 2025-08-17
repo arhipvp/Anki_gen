@@ -11,6 +11,7 @@ import mimetypes  # may be unused, kept for future use
 
 import asyncio
 import httpx
+import aiofiles
 from urllib.parse import quote
 from dotenv import load_dotenv
 
@@ -182,8 +183,8 @@ async def generate_with_genapi(prompt: str) -> ImageResult:
             filename = _sanitize(prompt) + ext
             ANKI_MEDIA_DIR.mkdir(exist_ok=True)
             path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(img_resp.content)
+            async with aiofiles.open(path, "wb") as f:
+                await f.write(img_resp.content)
             logger.info("GenAPI image saved to %s", path)
             return ImageResult(str(path))
     except Exception as exc:
@@ -239,8 +240,8 @@ async def generate_with_midas(prompt: str) -> ImageResult:
             filename = _sanitize(prompt) + ext
             ANKI_MEDIA_DIR.mkdir(exist_ok=True)
             path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(img_resp.content)
+            async with aiofiles.open(path, "wb") as f:
+                await f.write(img_resp.content)
             logger.info("Midas image saved to %s", path)
             return ImageResult(str(path))
     except Exception as exc:
@@ -260,8 +261,8 @@ async def generate_with_pollinations(prompt: str) -> ImageResult:
             filename = _sanitize(prompt) + ext
             ANKI_MEDIA_DIR.mkdir(exist_ok=True)
             path = ANKI_MEDIA_DIR / filename
-            with open(path, "wb") as f:
-                f.write(resp.content)
+            async with aiofiles.open(path, "wb") as f:
+                await f.write(resp.content)
             logger.info("Pollinations image saved to %s", path)
             return ImageResult(str(path))
     except Exception as exc:
