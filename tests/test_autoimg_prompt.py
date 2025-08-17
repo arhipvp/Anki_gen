@@ -6,7 +6,7 @@ os.environ.setdefault("OPENROUTER_API_KEY", "test")
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import bot
-from bot import handlers
+from bot.handlers import actions as handlers, image as image_handlers
 
 @pytest.mark.asyncio
 async def test_autoimg_uses_existing_prompt(monkeypatch):
@@ -17,7 +17,8 @@ async def test_autoimg_uses_existing_prompt(monkeypatch):
         return "new prompt"
     monkeypatch.setattr(bot, "generate_image_prompt", fake_generate_image_prompt)
     monkeypatch.setattr(handlers, "ENABLE_IMAGES", True)
-    monkeypatch.setattr(handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
+    monkeypatch.setattr(handlers, "MODEL_FIELDS", ["Front", "Back", "Image"]);
+    monkeypatch.setattr(image_handlers, "MODEL_FIELDS", ["Front", "Back", "Image"])
 
     class DummyResult:
         def __init__(self):

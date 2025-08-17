@@ -1,12 +1,12 @@
 import importlib
 import sys
 import pytest
+from settings import settings
 
 
 @pytest.mark.asyncio
 async def test_generate_disabled(monkeypatch):
-    monkeypatch.setenv("ENABLE_IMAGE_GENERATION", "false")
-    # reload module to apply updated environment
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     sys.modules.pop("image_generator", None)
     import image_generator as ig
     importlib.reload(ig)

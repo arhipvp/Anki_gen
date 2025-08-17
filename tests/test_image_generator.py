@@ -1,25 +1,22 @@
+import os
 import pytest
+from pathlib import Path
+
+os.environ.setdefault("OPENROUTER_API_KEY", "dummy")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "dummy")
+
 import image_generator
 
 
 class DummyResponse:
-    def __init__(self, data=None, content=b"abc"):
+    def __init__(self, data=None, content=b"abc", headers=None):
         self._data = data
         self.content = content
         self.status_code = 200
+        self.headers = headers or {}
 
     def json(self):
         return self._data
-
-    def raise_for_status(self):
-        pass
-
-
-class DummyGet:
-    def __init__(self):
-        self.content = b'abc'
-        self.status_code = 200
-        self.headers = {}
 
     def raise_for_status(self):
         pass
@@ -30,6 +27,7 @@ async def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -55,6 +53,7 @@ async def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -80,6 +79,7 @@ async def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -105,6 +105,7 @@ async def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -204,3 +205,53 @@ async def test_generate_image_for_word_delegates(monkeypatch, tmp_path):
 
     res = await image_generator.generate_image_for_word("Haus", "de")
     assert res.path.endswith("h.png")
+
+
+@pytest.mark.asyncio
+async def test_download_and_save_uses_content_type(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def post(self, *a, **k):
+            return DummyResponse({"images": ["http://x"]})
+
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc", headers={"Content-Type": "image/jpeg"})
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_genapi("prompt")
+    assert res.path.endswith(".jpg")
+
+
+@pytest.mark.asyncio
+async def test_download_and_save_fallback_png(monkeypatch, tmp_path):
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def post(self, *a, **k):
+            return DummyResponse({"images": ["http://x"]})
+
+        async def get(self, *a, **k):
+            return DummyResponse(content=b"abc")
+
+    monkeypatch.setattr(image_generator, "httpx", type("X", (), {"AsyncClient": DummyClient}))
+    monkeypatch.setattr(image_generator, "GENAPI_API_KEY", "token")
+    monkeypatch.setattr(image_generator, "ANKI_MEDIA_DIR", tmp_path)
+    res = await image_generator.generate_with_genapi("prompt")
+    assert res.path.endswith(".png")

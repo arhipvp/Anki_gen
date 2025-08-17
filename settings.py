@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     ANKI_BINARY: str = Field("anki", env="ANKI_BINARY")
     ANKI_DECK_NAME: str = Field("MyAnkiDeck", env="ANKI_DECK_NAME")
     ANKI_PATH: Optional[str] = Field(None, env="ANKI_PATH")
+    ANKI_MEDIA_DIR: str = Field("anki_media", env="ANKI_MEDIA_DIR")
 
     LOG_LEVEL: str = Field("DEBUG", env="LOG_LEVEL")
     PROMPTS_FILE: str = Field("prompts.json", env="PROMPTS_FILE")
