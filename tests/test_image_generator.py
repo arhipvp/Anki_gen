@@ -1,4 +1,10 @@
+import os
 import pytest
+from pathlib import Path
+
+os.environ.setdefault("OPENROUTER_API_KEY", "dummy")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "dummy")
+
 import image_generator
 
 
@@ -21,6 +27,7 @@ async def test_generate_with_genapi_parses_dict(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -45,6 +52,7 @@ async def test_generate_with_genapi_parses_result(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -69,6 +77,7 @@ async def test_generate_with_genapi_parses_full_response(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 
@@ -93,6 +102,7 @@ async def test_generate_with_midas_parses_dict(monkeypatch, tmp_path):
     class DummyClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
 

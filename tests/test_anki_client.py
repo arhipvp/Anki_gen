@@ -4,6 +4,7 @@ os.environ.setdefault("OPENROUTER_API_KEY", "test")
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test")
 
 import anki_client
+import pytest
 from requests import exceptions
 
 
@@ -118,3 +119,30 @@ def test_sync_anki_success(monkeypatch):
 
     monkeypatch.setattr(anki_client.requests, "post", fake_post)
     assert anki_client.sync_anki() is True
+
+
+@pytest.mark.asyncio
+async def test_async_add_note_to_anki(monkeypatch):
+    monkeypatch.setattr(anki_client, "ensure_anki_running", lambda: True)
+    monkeypatch.setattr(anki_client, "store_media_file", lambda path: True)
+
+    sync_called = {"value": False}
+
+    def post_success(url, json=None, timeout=None):
+        return DummyResp({"error": None, "result": 1})
+
+    def fake_sync():
+        sync_called["value"] = True
+        return True
+
+    monkeypatch.setattr(anki_client.requests, "post", post_success)
+    monkeypatch.setattr(anki_client, "sync_anki", fake_sync)
+
+    assert await anki_client.async_add_note_to_anki({"Front": "f", "Back": "b"}) is True
+    assert sync_called["value"] is True
+
+    def post_fail(url, json=None, timeout=None):
+        raise exceptions.ConnectionError("fail")
+
+    monkeypatch.setattr(anki_client.requests, "post", post_fail)
+    assert await anki_client.async_add_note_to_anki({"Front": "f", "Back": "b"}) is False
