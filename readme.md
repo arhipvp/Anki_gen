@@ -8,7 +8,7 @@ Telegram-бот, который по одному слову (на русско�
 2. Бот генерирует карточку через LLM (GPT)
 3. Бот отправляет красиво отформатированный текст пользователю
 4. Бот отправляет карточку в локальный Anki (через AnkiConnect)
-5. При желании добавляет картинку через API Imagen-4 (GenAPI)
+5. При желании добавляет картинку через API задач модели FLUX.1-schnell
 6. Если картинку создать не получилось, бот предложит сохранить карточку без неё и сообщит причину
 7. Можно отправить фото с подписью. Эта картинка будет добавлена в карточку
 8. Кнопка "Описать картинку" позволяет задать свой промт и получить новое изображение
@@ -48,9 +48,10 @@ TELEGRAM_BOT_TOKEN=твой_токен
 OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=gpt-3.5-turbo
-GENAPI_URL=https://gen-api.ru/model/imagen-4/api
-GENAPI_API_KEY=твой_api_key_here
-GENAPI_TIMEOUT=60        # таймаут запросов к GenAPI (сек)
+IMAGE_API_URL=https://api.example.com/v1/tasks
+IMAGE_API_KEY=твой_api_key_here
+IMAGE_API_MODEL=black-forest-labs/FLUX.1-schnell
+IMAGE_API_TIMEOUT=60        # таймаут запросов к сервису изображений (сек)
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
