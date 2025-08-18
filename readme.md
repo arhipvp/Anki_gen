@@ -8,7 +8,7 @@ Telegram-бот, который по одному слову (на русско�
 2. Бот генерирует карточку через LLM (GPT)
 3. Бот отправляет красиво отформатированный текст пользователю
 4. Бот отправляет карточку в локальный Anki (через AnkiConnect)
-5. При желании добавляет картинку через выбранный API (GenAPI, Midas, Pollinations)
+5. При желании добавляет картинку через API Imagen-4 (GenAPI)
 6. Если картинку создать не получилось, бот предложит сохранить карточку без неё и сообщит причину
 7. Можно отправить фото с подписью. Эта картинка будет добавлена в карточку
 8. Кнопка "Описать картинку" позволяет задать свой промт и получить новое изображение
@@ -48,22 +48,9 @@ TELEGRAM_BOT_TOKEN=твой_токен
 OPENROUTER_API_KEY=твой_ключ
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=gpt-3.5-turbo
-GENAPI_URL=https://gen-api.ru/model/sdxl-lightning/api
+GENAPI_URL=https://gen-api.ru/model/imagen-4/api
 GENAPI_API_KEY=твой_api_key_here
-GENAPI_MODEL=medium
-GENAPI_IS_SYNC=false
-GENAPI_IMAGE_SIZE=square_hd
-GENAPI_GUIDANCE_SCALE=5.0
-GENAPI_NUM_IMAGES=1
-GENAPI_NEGATIVE_PROMPT="blur, unfocused, cartoon"
-GENAPI_TRANSLATE_INPUT=false
-GENAPI_PROMPT_EXPANSION=false
-GENAPI_NUM_INFERENCE_STEPS=28
-GENAPI_ENABLE_SAFETY_CHECKER=false
 GENAPI_TIMEOUT=60        # таймаут запросов к GenAPI (сек)
-IMAGE_GEN_PROVIDER=genapi  # genapi | midas | pollinations
-MIDAS_URL=https://gen-api.ru/model/midas/api
-#MIDAS_API_KEY=твой_midas_api_key
 ANKI_CONNECT_URL=http://localhost:8765
 ANKI_DECK_NAME=НазваниеТвоейКолоды
 # Укажи точное имя существующей колоды, иначе Anki вернёт ошибку "deck was not found"
