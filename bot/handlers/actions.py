@@ -165,21 +165,11 @@ async def handle_card_action(
         context.user_data["generated_card"] = new_card
         if img_path_saved:
             context.user_data["image_path"] = img_path_saved
-        keyboard = [
-            [
-                InlineKeyboardButton("\u2705 Добавить в Anki", callback_data="add"),
-                InlineKeyboardButton(
-                    "\u267b\ufe0f Перегенерировать", callback_data="regen"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    "\U0001f58a\ufe0f Описать картинку", callback_data="prompt"
-                ),
-                InlineKeyboardButton("\u274c Отменить", callback_data="cancel"),
-            ],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+
+        reply_markup = build_card_keyboard(
+            bool(context.user_data.get("img_error"))
+        )
+
         await send_card_message(
             query.message,
             new_card,
