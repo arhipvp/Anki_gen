@@ -1,4 +1,4 @@
-"""Helpers for generating images via GenAPI."""
+"""Helpers for generating images через API задач FLUX."""
 
 import hashlib
 import logging
@@ -19,16 +19,15 @@ from settings import settings
 logger = logging.getLogger(__name__)
 
 # --- конфиг ---
-GENAPI_URL = settings.GENAPI_URL
+IMAGE_API_URL = settings.IMAGE_API_URL
+IMAGE_API_KEY = settings.IMAGE_API_KEY
+IMAGE_API_MODEL = settings.IMAGE_API_MODEL
+IMAGE_API_POLL_DELAY = settings.IMAGE_API_POLL_DELAY
+IMAGE_API_MAX_POLLS = settings.IMAGE_API_MAX_POLLS
+IMAGE_API_TIMEOUT = settings.IMAGE_API_TIMEOUT
 ENABLE = settings.ENABLE_IMAGE_GENERATION
 
 ANKI_MEDIA_DIR = Path(settings.ANKI_MEDIA_DIR)
-
-GENAPI_API_KEY = settings.GENAPI_API_KEY
-GENAPI_STATUS_URL = settings.GENAPI_STATUS_URL
-GENAPI_POLL_DELAY = settings.GENAPI_POLL_DELAY
-GENAPI_MAX_POLLS = settings.GENAPI_MAX_POLLS
-GENAPI_TIMEOUT = settings.GENAPI_TIMEOUT
 
 
 @dataclass
@@ -101,89 +100,81 @@ async def _download_and_save(client: httpx.AsyncClient, url: str, base: Path) ->
 
 # -------- провайдеры --------
 
-async def generate_with_genapi(prompt: str, base: Optional[Path] = None) -> ImageResult:
-    """Generate an image using the GenAPI Imagen‑4 API."""
-    if not GENAPI_API_KEY:
-        logger.error("GENAPI_API_KEY not configured")
-        return ImageResult(None, "GENAPI key missing")
+async def generate_with_tasks_api(prompt: str, base: Optional[Path] = None) -> ImageResult:
+    """Generate an image using the FLUX tasks API."""
+    if not IMAGE_API_KEY:
+        logger.error("IMAGE_API_KEY not configured")
+        return ImageResult(None, "IMAGE API key missing")
 
     if base is None:
         base = _cache_base(prompt)
 
-    headers = {"Authorization": f"Bearer {GENAPI_API_KEY}"}
-    payload = {"prompt": prompt}
+    headers = {
+        "Authorization": f"Api-Key {IMAGE_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": IMAGE_API_MODEL,
+        "input": prompt,
+        "parameters": {"sync_mode": True},
+    }
 
     try:
         logger.debug(
-            "Requesting GenAPI: %s payload=%s",
-            GENAPI_URL,
+            "Requesting image API: %s payload=%s",
+            IMAGE_API_URL,
             json.dumps(payload, ensure_ascii=False),
         )
-        async with httpx.AsyncClient(timeout=GENAPI_TIMEOUT) as client:
-            resp = await client.post(GENAPI_URL, json=payload, headers=headers)
+        async with httpx.AsyncClient(timeout=IMAGE_API_TIMEOUT) as client:
+            resp = await client.post(IMAGE_API_URL, json=payload, headers=headers)
             resp.raise_for_status()
-            logger.debug("GenAPI response status: %s", resp.status_code)
-            try:
-                data = resp.json()
-            except Exception:
-                logger.error("Failed to decode GenAPI JSON: %s", resp.text)
-                return ImageResult(None, "Invalid JSON")
+            data = resp.json()
 
-            # Асинхронный режим: приходит request_id, надо опрашивать статус
-            if isinstance(data, dict) and "request_id" in data:
-                req_id = data.get("request_id")
-                logger.debug("GenAPI request id: %s", req_id)
-                for _ in range(GENAPI_MAX_POLLS):
-                    await asyncio.sleep(GENAPI_POLL_DELAY)
-                    status = await client.get(f"{GENAPI_STATUS_URL}{req_id}", headers=headers)
+            if isinstance(data, dict) and data.get("status") not in {"succeeded", "success"} and data.get("id"):
+                task_id = data["id"]
+                for _ in range(IMAGE_API_MAX_POLLS):
+                    await asyncio.sleep(IMAGE_API_POLL_DELAY)
+                    status = await client.get(f"{IMAGE_API_URL}/{task_id}", headers=headers)
                     status.raise_for_status()
-                    result = status.json()
-                    logger.debug("GenAPI poll result: %s", result)
-                    if result.get("status") == "success":
-                        data = result.get("output", result)
+                    data = status.json()
+                    if data.get("status") in {"succeeded", "success"}:
                         break
-                    if result.get("status") == "error":
-                        return ImageResult(None, str(result.get("result")))
+                    if data.get("status") in {"failed", "error"}:
+                        return ImageResult(None, str(data.get("error") or data.get("last_error")))
                 else:
                     return ImageResult(None, "Timeout")
 
-            # Достаём URL картинки из разных форматов ответа
             image_url = None
-            if isinstance(data, list) and data:
-                image_url = data[0]
-            elif isinstance(data, dict):
-                if isinstance(data.get("images"), list) and data["images"]:
-                    image_url = data["images"][0]
-                elif isinstance(data.get("image"), str):
-                    image_url = data["image"]
-                elif isinstance(data.get("url"), str):
-                    image_url = data["url"]
-                elif isinstance(data.get("result"), list) and data["result"]:
-                    image_url = data["result"][0]
-                elif isinstance(data.get("result"), str):
-                    image_url = data["result"]
-                elif isinstance(data.get("full_response"), list) and data["full_response"]:
-                    first = data["full_response"][0]
-                    if isinstance(first, dict):
-                        image_url = first.get("url") or first.get("image")
-                    elif isinstance(first, str):
-                        image_url = first
+            if isinstance(data, dict):
+                resp_obj = data.get("response") or data.get("result")
+                if isinstance(resp_obj, dict):
+                    output = resp_obj.get("output") or resp_obj.get("outputs")
+                    if isinstance(output, list) and output:
+                        first = output[0]
+                        if isinstance(first, dict):
+                            image_url = first.get("url") or first.get("image") or first.get("image_url")
+                        elif isinstance(first, str):
+                            image_url = first
+                    if not image_url:
+                        image_url = resp_obj.get("url") or resp_obj.get("image") or resp_obj.get("image_url")
+                if not image_url:
+                    image_url = data.get("url") or data.get("image") or data.get("image_url")
 
             if not image_url:
-                logger.error("Unexpected GenAPI response: %s", data)
+                logger.error("Unexpected image API response: %s", data)
                 return ImageResult(None, "No image URL")
 
-            logger.info("GenAPI image URL: %s", image_url)
+            logger.info("Image API image URL: %s", image_url)
             return await _download_and_save(client, image_url, base)
     except Exception as exc:
-        logger.error("GenAPI image generation failed: %s", exc)
+        logger.error("Image API generation failed: %s", exc)
         return ImageResult(None, str(exc))
 
 
 # -------- фасад --------
 
 async def generate_image(prompt: str) -> ImageResult:
-    """Generate an image via GenAPI (с кэшированием)."""
+    """Generate an image via tasks API (с кэшированием)."""
     logger.debug("Starting image generation for prompt: %s", prompt)
     if not ENABLE:
         logger.info("Image generation disabled")
@@ -200,10 +191,10 @@ async def generate_image(prompt: str) -> ImageResult:
         return ImageResult(str(cached))
 
     cache_path = _cache_path(prompt)
-    if not GENAPI_API_KEY:
-        logger.error("GENAPI_API_KEY not configured")
-        return ImageResult(None, "GENAPI key missing")
-    result = await generate_with_genapi(prompt, cache_path)
+    if not IMAGE_API_KEY:
+        logger.error("IMAGE_API_KEY not configured")
+        return ImageResult(None, "IMAGE API key missing")
+    result = await generate_with_tasks_api(prompt, cache_path)
 
     if result.path:
         return result

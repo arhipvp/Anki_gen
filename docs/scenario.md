@@ -38,7 +38,7 @@ SEPARABLE VERB	Таблица Präsens / Präteritum / Partizip II с отдел
 Генерируем prompt для картинки (LLM, prompt_image).
 Очень короткое (2–3 слова) описание на языке слова, где главный объект — это слово → Image.
 
-Создаём изображение через API Imagen-4 (GenAPI).
+Создаём изображение через API задач модели FLUX.1-schnell.
 
 Собираем карточку и отправляем в Anki (AnkiConnect).
 

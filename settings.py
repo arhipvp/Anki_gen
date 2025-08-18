@@ -25,16 +25,16 @@ class Settings(BaseSettings):
     ADMIN_IDS: List[int] = Field(default_factory=list, env="ADMIN_IDS")
     ENABLE_ADMIN_LOGS: bool = Field(False, env="ENABLE_ADMIN_LOGS")
 
-    GENAPI_URL: str = Field(
-        "https://gen-api.ru/model/imagen-4/api", env="GENAPI_URL"
+    IMAGE_API_URL: str = Field(
+        "https://api.example.com/v1/tasks", env="IMAGE_API_URL"
     )
-    GENAPI_API_KEY: Optional[str] = Field(None, env="GENAPI_API_KEY")
-    GENAPI_STATUS_URL: str = Field(
-        "https://api.gen-api.ru/api/v1/request/get/", env="GENAPI_STATUS_URL"
+    IMAGE_API_KEY: Optional[str] = Field(None, env="IMAGE_API_KEY")
+    IMAGE_API_MODEL: str = Field(
+        "black-forest-labs/FLUX.1-schnell", env="IMAGE_API_MODEL"
     )
-    GENAPI_POLL_DELAY: int = Field(3, env="GENAPI_POLL_DELAY")
-    GENAPI_MAX_POLLS: int = Field(20, env="GENAPI_MAX_POLLS")
-    GENAPI_TIMEOUT: float = Field(60.0, env="GENAPI_TIMEOUT")
+    IMAGE_API_POLL_DELAY: int = Field(3, env="IMAGE_API_POLL_DELAY")
+    IMAGE_API_MAX_POLLS: int = Field(20, env="IMAGE_API_MAX_POLLS")
+    IMAGE_API_TIMEOUT: float = Field(60.0, env="IMAGE_API_TIMEOUT")
 
     ANKI_CONNECT_URL: str = Field(
         "http://localhost:8765", env="ANKI_CONNECT_URL"
